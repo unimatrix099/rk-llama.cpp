@@ -455,10 +455,29 @@ bool llama_kv_cache::seq_rm(llama_seq_id seq_id, llama_pos p0, llama_pos p1) {
         auto & cells = v_cells[seq_to_stream[seq_id]];
         auto & head  = v_heads[seq_to_stream[seq_id]];
 
+        // freed cell that held the lowest position (only a tail removal uses it, below)
+        uint32_t first_head = cells.size();
+        if (p1 == std::numeric_limits<llama_pos>::max()) {
+            llama_pos first_pos = std::numeric_limits<llama_pos>::max();
+            for (uint32_t i = 0; i < cells.size(); ++i) {
+                // a cell is freed when seq_id is its only sequence
+                if (cells.seq_has(i, seq_id) && cells.seq_count(i) == 1 && cells.pos_in(i, p0, p1) && cells.pos_get(i) < first_pos) {
+                    first_pos  = cells.pos_get(i);
+                    first_head = i;
+                }
+            }
+        }
+
         const uint32_t new_head = cells.seq_rm(seq_id, p0, p1);
 
-        // If we freed up a slot, set head to it so searching can start there.
-        if (new_head != cells.size() && new_head < head) {
+        if (p1 == std::numeric_limits<llama_pos>::max() && first_head != cells.size()) {
+            // Tail removal (e.g. rejected speculative drafts): continue from the cell of the first
+            // removed position, so the tokens that follow get the cells they would have got without
+            // the removed ones. In a full SWA ring the lowest freed index is not that cell, and the
+            // different cell order changes the attention's accumulation order (and its rounding).
+            head = first_head;
+        } else if (new_head != cells.size() && new_head < head) {
+            // If we freed up a slot, set head to it so searching can start there.
             head = new_head;
         }
     } else {
