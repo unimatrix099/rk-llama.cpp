@@ -18,3 +18,5 @@ Working conventions on the rk-llama.cpp RKNPU2 fork (established across the nati
 **Why:** the fork's history shows failed-path documentation deliberately closing off dead ends, and the divergence investigation proved the exactness culture catches real pre-existing bugs.
 
 **How to apply:** for any new optimization: research-doc section → probe/measurement → plan doc → TDD implementation → board validation → results recorded. See [[rk3588-dev-environment]] for what can run where.
+
+The autoresearch skill (github.com/uditgoenka/autoresearch v2.2.2, commit 050e30d) was installed on 2026-10-07, project-level, in `/workspace/.claude/{skills,commands}`, with no hooks. It is kept out of git via `.git/info/exclude`. Its loop logs go to `autoresearch/` (git-ignored). The loop harness is `autoresearch/loop-next/{verify,guard}.sh`.

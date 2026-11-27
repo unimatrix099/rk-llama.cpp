@@ -17,3 +17,7 @@ Network: if the container gets "No route to host" for 192.168.0.x (even the rout
 **Why:** this supersedes the "no board access" limitation in [[rk3588-dev-environment]] — measurements can now be driven directly from this container.
 
 **How to apply:** long benchmarks: launch with `ssh -f ... 'nohup ... &'` and poll the log (a plain `&` keeps the ssh session hanging). Pitfalls measured on-board: llama-cli busy-spins at EOF stdin (use llama-bench/llama-server); never `taskset` a two-model process onto 4 cores (spinning threadpools, 2.6x cost); heredoc-quoted inline python mangles `\"` escapes — ship parser scripts as files.
+
+2026-10-07 (x86_64 dev machine): the container lost ~/.ssh between sessions again. Re-bootstrap with ssh-keygen, then ssh-keyscan, then a pty password helper (pssh.py) appending the key to the board's authorized_keys. The board's clock pinning is lost on reboot.
+
+2026-10-09 gotchas: (1) killing a board bench with pkill leaves its chained shell running the next commands and holding NPU memory, so later runs fail with "Failed to allocate tensor memory" / "failed to allocate IOVA". Kill the shell (`kill <bash pid>`) and wait ~20 s before new NPU work. (2) Never let the CPU write into an rknn DMA buffer (C) and reuse it: dirty cache lines are written back later over the NPU's next output (intermittent garbage). Combine results in host memory. (3) `pkill -f` on a pattern matching the current shell kills it (exit 144): anchor with `^`.
