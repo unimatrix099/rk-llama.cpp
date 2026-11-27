@@ -13,3 +13,5 @@ The `/workspace` rk-llama.cpp checkout runs in a 2-core aarch64 Docker container
 **Why:** every measurement requires the Orange Pi 5 Ultra — now reachable directly over SSH, see [[rk3588-board-access]].
 
 **How to apply:** develop and compile-verify here, measure on the board over SSH; don't trust the container's timing numbers. Follow the project's measure-first methodology ([[rk3588-project-workflow]]).
+
+**Update 2026-10-07 (new dev machine):** `/workspace` is now an x86_64, 32-core, 125 GB box (not the aarch64 container). There is no NEON locally, so `check-prep` runs on the board (the guard handles it). `check-dispatch` and `check` still run locally. The board is reachable over the LAN, and this machine's ed25519 key is installed on it.

@@ -1,5 +1,22 @@
 # Handover: RKNPU2 / Gemma-4 work, moving to another machine (2026-10-07)
 
+> **Update 2026-11-27.** The sections below are the 2026-10-07 snapshot and are
+> kept for the setup steps. Work continued until 2026-10-12. For the current
+> state read, in this order:
+>
+> 1. `rk3588-results-2026-11.md`: branches, models tested, results timeline
+>    through 2026-10-12, the list of ideas that did not pay off, open items.
+> 2. `rk3588-board-and-conventions.md`: board access, conventions, gotchas.
+> 3. `rk3588-bonsai-cpu-kernels.md`: Bonsai 2 27B CPU kernels (separate repos).
+> 4. `rk3588-vlm-candidates.md`: always-on vision model research.
+> 5. `claude-memory/`: refreshed notes (board password redacted).
+>
+> Latest numbers (E4B, W4A4 NPU): plain decode 9.8 t/s, MTP 18.8 t/s on short
+> prompts, pp512 about 296-301, 32k context works. The 10-07 figures in the
+> table below (tg64 8.78, MTP 18.19, pp512 about 288) are superseded.
+> The guard values in step 7 are also from 10-07; re-run `guard.sh` for a new
+> baseline.
+
 This folder holds what lived only on the old dev machine: Claude's memory
 notes, the board-side profiling patches, and the git-ignored autoresearch run
 directories. Everything else is in the git history and in
