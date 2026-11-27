@@ -9,4 +9,4 @@
 - [Bonsai 2 PQ2 optimization](bonsai2-pq2-optimization.md) — NEON pq2_0_q8_K kernel, 0.32→1.35 t/s (4.2x); PQ2_0 now FASTEST band (beats PTQ1_0); + GPU/NPU decode all NO-GO (measured)
 - [RK3588 24/7 VLM candidates](rk3588-247-vlm-candidates.md) — always-on image model: use NPU/RKLLM; Qwen2.5-VL-3B 7t/s, Qwen3-VL-2B 11.5t/s; board driver 0.9.8 ready
 - [Git commit identity](git-commit-identity.md) — always commit as unimatrix099 <unimatrix099@github.com>, never the profile email
-- [RK3588 rebase + Gemma-4 MTP](rk3588-rebase-mtp.md) — NPU loops: decode 8.78, prefill pp512 ~288 (#1c-#1h); attention-block steps 1-3 done, step 4 stopped at probe; board shut down 2026-10-06
+- [RK3588 rebase + Gemma-4 MTP](rk3588-rebase-mtp.md) — NPU loops through 2026-10-12: plain decode 9.8, MTP 18.8, pp512 ~296, 32k context; generation levers exhausted (see ../rk3588-results-2026-11.md)
