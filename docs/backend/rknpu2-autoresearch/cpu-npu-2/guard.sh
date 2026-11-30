@@ -28,8 +28,8 @@ echo "ppl32=$P32 kld=$KLD same_top=$TOP"
 python3 -c "import sys; p,k,t=$P32,$KLD,$TOP; sys.exit(0 if (p <= $PPL_BASE*1.02 and k <= 0.65 and t >= 68.0) else 1)" || { echo "quality gate failed"; exit 1; }
 # NPU flash attention vs CPU at Gemma-4 and LFM3 shapes (prefill path the decode check never reaches)
 FA=$(ssh -o BatchMode=yes $B "export RK_DIR=$RK;" 'cd $RK_DIR && g++ -O2 docs/backend/test-rknpu2-flash-attn.cpp -I ggml/include -Lbuild/bin -lggml -lggml-base -lggml-cpu -lggml-rknpu2 -Wl,-rpath,$PWD/build/bin -o /tmp/test-rknpu2-flash-attn && ulimit -n 65536 && /tmp/test-rknpu2-flash-attn 2>&1 | grep -c " OK$"'; true)
-echo "flash-attn test: $FA/22 OK"
-[ "$FA" = "22" ] || { echo "flash-attn test failed"; exit 1; }
+echo "flash-attn test: $FA/33 OK"
+[ "$FA" = "33" ] || { echo "flash-attn test failed"; exit 1; }
 RP=$(ssh -o BatchMode=yes $B "export RK_DIR=$RK;" 'cd $RK_DIR && g++ -O2 docs/backend/test-rknpu2-rope.cpp -I ggml/include -Lbuild/bin -lggml -lggml-base -lggml-cpu -lggml-rknpu2 -Wl,-rpath,$PWD/build/bin -o /tmp/test-rknpu2-rope && ulimit -n 65536 && /tmp/test-rknpu2-rope 2>&1 | grep -c " OK$"'; true)
 echo "rope exactness test: $RP/7 OK"
 [ "$RP" = "7" ] || { echo "rope exactness test failed"; exit 1; }

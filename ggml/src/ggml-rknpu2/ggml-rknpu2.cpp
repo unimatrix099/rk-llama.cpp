@@ -2607,7 +2607,9 @@ static void rknpu_ffn_block(ggml_backend_rknpu_context* bctx, const struct ggml_
 
 static bool rknpu_fa_supported(const struct ggml_tensor* op) {
     const struct ggml_tensor *q = op->src[0], *k = op->src[1], *v = op->src[2], *mask = op->src[3], *sinks = op->src[4];
-    if (!q || !k || !v || sinks) return false;
+    // kv_rows (src[5], ggml_flash_attn_ext_rows): mask column i reads K/V row kv_rows[i]; both NPU paths read
+    // rows 0..n_kv-1, so they would attend to the wrong cells (multi-sequence unified caches)
+    if (!q || !k || !v || sinks || op->src[5]) return false;
     if (q->type != GGML_TYPE_F32 || k->type != GGML_TYPE_F16 || v->type != GGML_TYPE_F16 || op->type != GGML_TYPE_F32) return false;
     if (mask && mask->type != GGML_TYPE_F16) return false;
     float max_bias = 0.0f;
