@@ -9,6 +9,9 @@
 set -euo pipefail
 # RK_DIR: the board checkout to test (default: the production checkout)
 RK=${RK_DIR:-'~/rk-llama.cpp-rebase'}
+# PPL_BASE: the W4A4 PPL32 baseline of the checkout's upstream base (26.8771 on 4ebdf2c74; 27.6076 on
+# db11654, where the NPU's KLD against its own CPU reference over 32 chunks is unchanged: 0.6086 vs 0.6091)
+PPL_BASE=${PPL_BASE:-26.8771}
 B=${RKNPU_BOARD:-pi@192.168.0.178}
 cd "$(git -C "$(dirname "$0")" rev-parse --show-toplevel)/docs/backend"
 for t in check-dispatch check; do make -s -f Makefile.rknpu2-tools $t 2>&1 | grep -q "0 failures" || { echo "unit $t failed"; exit 1; }; done
@@ -22,7 +25,7 @@ Q=$(ssh -o BatchMode=yes $B "export RK_DIR=$RK;" 'ulimit -n 65536; cd $RK_DIR; M
   echo "$p32 $kld $top"')
 read -r P32 KLD TOP <<< "$Q"
 echo "ppl32=$P32 kld=$KLD same_top=$TOP"
-python3 -c "import sys; p,k,t=$P32,$KLD,$TOP; sys.exit(0 if (p <= 26.8771*1.02 and k <= 0.65 and t >= 68.0) else 1)" || { echo "quality gate failed"; exit 1; }
+python3 -c "import sys; p,k,t=$P32,$KLD,$TOP; sys.exit(0 if (p <= $PPL_BASE*1.02 and k <= 0.65 and t >= 68.0) else 1)" || { echo "quality gate failed"; exit 1; }
 # NPU flash attention vs CPU at Gemma-4 shapes (prefill path the decode check never reaches)
 FA=$(ssh -o BatchMode=yes $B "export RK_DIR=$RK;" 'cd $RK_DIR && g++ -O2 docs/backend/test-rknpu2-flash-attn.cpp -I ggml/include -Lbuild/bin -lggml -lggml-base -lggml-cpu -lggml-rknpu2 -Wl,-rpath,$PWD/build/bin -o /tmp/test-rknpu2-flash-attn && ulimit -n 65536 && /tmp/test-rknpu2-flash-attn 2>&1 | grep -c " OK$"'; true)
 echo "flash-attn test: $FA/12 OK"
