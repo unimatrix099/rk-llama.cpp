@@ -16,6 +16,7 @@
 #include <cstring>
 #include <random>
 #include <vector>
+#include <array>
 extern "C" ggml_backend_reg_t ggml_backend_rknpu2_reg(void);
 
 static std::vector<float> run(ggml_backend_t be, int DK, int nq, int nh, int nkvh, int nkv, int nseq, bool use_mask, float softcap,
@@ -90,6 +91,54 @@ static int kv_rows_case(ggml_backend_t cpu, ggml_backend_t npu) {
     return !ok;
 }
 
+// LFM3 prefill near the 32k limit: global-attention ops (n_kv grows by one ubatch each step) with a
+// sliding-window op between them, as LFM3's layer order gives (globals 1-2 attention ops apart, not
+// Gemma's 6). The backend's context cache must free the previous ubatch's 32k shape before it allocates
+// the next one; two of them do not fit the NPU's IOMMU domain. Only the last call is checked against the CPU.
+static int kv_growth_case(ggml_backend_t cpu, ggml_backend_t npu) {
+    const int DK = 128, nh = 16, nkvh = 4, nq = 512;
+    // ballast: the packed weights of LFM3-1.7B Q8_0 (~1.7 GB) share the IOMMU domain with the attention contexts
+    ggml_init_params wp = { 8 * ggml_tensor_overhead(), NULL, true };
+    ggml_context* wctx = ggml_init(wp);
+    for (int i = 0; i < 8; ++i) {
+        ggml_tensor* w = ggml_new_tensor_2d(wctx, GGML_TYPE_Q8_0, 4096, 53248);
+        ggml_format_name(w, "blk.%d.ffn_up.weight", i);
+    }
+    ggml_backend_buffer_t wbuf = ggml_backend_alloc_ctx_tensors_from_buft(wctx, ggml_backend_get_default_buffer_type(npu));
+    ggml_backend_buffer_set_usage(wbuf, GGML_BACKEND_BUFFER_USAGE_WEIGHTS);
+    {
+        std::vector<uint8_t> zero(ggml_nbytes(ggml_get_first_tensor(wctx)), 0);
+        for (ggml_tensor* w = ggml_get_first_tensor(wctx); w; w = ggml_get_next_tensor(wctx, w)) ggml_backend_tensor_set(w, zero.data(), 0, zero.size());
+    }
+    // {n_kv, swa}: one 512-token ubatch after another, a global op and a sliding-window op per ubatch
+    std::vector<std::array<int, 2>> seq;
+    for (int n = 512; n <= 32768; n += 512) { seq.push_back({n, 0}); if (n < 32768) seq.push_back({std::min(n, 768), 256}); }
+    std::vector<float> a, b;
+    bool sup = false;
+    for (size_t s = 0; s < seq.size(); ++s) {
+        const int nkv = seq[s][0], swa = seq[s][1];
+        std::mt19937 g(5 + s); std::normal_distribution<float> d(0, 1);
+        std::vector<float> qv((size_t)DK * nq * nh);
+        std::vector<ggml_fp16_t> kv((size_t)DK * nkv * nkvh), vv(kv.size()), mv((size_t)nkv * nq);
+        for (auto& x : qv) x = d(g);
+        for (auto& x : kv) x = ggml_fp32_to_fp16(d(g));
+        for (auto& x : vv) x = ggml_fp32_to_fp16(d(g));
+        for (int i = 0; i < nq; ++i) for (int j = 0; j < nkv; ++j) {
+            const int p = i + (nkv - nq);
+            mv[(size_t)i * nkv + j] = ggml_fp32_to_fp16(j <= p && (swa == 0 || j > p - swa) ? 0.0f : -INFINITY);
+        }
+        b = run(npu, DK, nq, nh, nkvh, nkv, 1, true, 0.0f, qv, kv, vv, mv, &sup);
+        if (s + 1 == seq.size()) a = run(cpu, DK, nq, nh, nkvh, nkv, 1, true, 0.0f, qv, kv, vv, mv);
+    }
+    double worst = 0;
+    for (size_t i = 0; i < a.size(); ++i) worst = std::max(worst, (double)fabs(a[i] - b[i]));
+    const bool ok = sup && worst < 2e-2;
+    printf("kv growth to 32768 (global/SWA interleaved, 1.7 GB weights resident): max abs err %.3e %s\n", worst, ok ? "OK" : (sup ? "WRONG" : "NOT-ON-NPU"));
+    ggml_backend_buffer_free(wbuf);
+    ggml_free(wctx);
+    return !ok;
+}
+
 int main() {
     ggml_backend_t cpu = ggml_backend_cpu_init();
     ggml_backend_reg_t reg = ggml_backend_rknpu2_reg();
@@ -143,5 +192,6 @@ int main() {
                round, DK, nh, nkvh, c.swa, c.rot, c.nq, c.nkv, c.nseq, c.mask, c.softcap, worst, wi, a[wi], b[wi], ok ? "OK" : (sup ? "WRONG" : "NOT-ON-NPU"));
     }
     bad += kv_rows_case(cpu, npu);
+    bad += kv_growth_case(cpu, npu);
     return bad;
 }

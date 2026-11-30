@@ -677,21 +677,32 @@ struct ggml_backend_rknpu_context {
             const int v = env ? std::atoi(env) : 5;
             return (uint64_t)(v >= 1 ? v : 5);
         }();
-        for (auto s = attn_shape_use.begin(); s != attn_shape_use.end(); ) {
-            if (s->second + max_age < attn_call) {
-                for (auto c = attn_ctx_cache.begin(); c != attn_ctx_cache.end(); ) {
-                    if (std::make_tuple(std::get<0>(c->first), std::get<1>(c->first), std::get<2>(c->first), std::get<3>(c->first), std::get<5>(c->first)) == s->first) {
-                        c = attn_ctx_cache.erase(c);
-                    } else {
-                        ++c;
+        auto evict_older = [&](uint64_t age) {   // frees every shape last used more than `age` attention ops ago
+            for (auto s = attn_shape_use.begin(); s != attn_shape_use.end(); ) {
+                if (s->second + age < attn_call) {
+                    for (auto c = attn_ctx_cache.begin(); c != attn_ctx_cache.end(); ) {
+                        if (std::make_tuple(std::get<0>(c->first), std::get<1>(c->first), std::get<2>(c->first), std::get<3>(c->first), std::get<5>(c->first)) == s->first) {
+                            c = attn_ctx_cache.erase(c);
+                        } else {
+                            ++c;
+                        }
                     }
+                    s = attn_shape_use.erase(s);
+                } else {
+                    ++s;
                 }
-                s = attn_shape_use.erase(s);
-            } else {
-                ++s;
             }
-        }
+        };
+        evict_older(max_age);
         auto c = std::make_unique<rknpu_attn_context>(M, K, N, b_layout, core_id, fp16_c);
+        if (c->ctx == 0) {
+            // The IOMMU domain is full. When the global-attention layers come closer together than
+            // max_age ops (LFM3: 1-2 apart), the previous ubatches' long-KV shapes are still cached:
+            // free everything the current op does not use and retry once
+            c.reset();
+            evict_older(0);
+            c = std::make_unique<rknpu_attn_context>(M, K, N, b_layout, core_id, fp16_c);
+        }
         if (c->ctx == 0) return nullptr;
         return (attn_ctx_cache[key] = std::move(c)).get();
     }
