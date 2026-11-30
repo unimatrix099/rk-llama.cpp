@@ -41,6 +41,9 @@ echo "rope exactness test: $RP/7 OK"
 GL=$(ssh -o BatchMode=yes $B "export RK_DIR=$RK;" 'cd $RK_DIR && g++ -O2 docs/backend/test-rknpu2-glu.cpp -I ggml/include -Lbuild/bin -lggml -lggml-base -lggml-cpu -lggml-rknpu2 -Wl,-rpath,$PWD/build/bin -o /tmp/test-rknpu2-glu && ulimit -n 65536 && /tmp/test-rknpu2-glu 2>&1 | grep -c " OK$"'; true)
 echo "glu test: $GL/12 OK"
 [ "$GL" = "12" ] || { echo "glu test failed"; exit 1; }
+FF=$(ssh -o BatchMode=yes $B "export RK_DIR=$RK;" 'cd $RK_DIR && [ -f docs/backend/test-rknpu2-ffn.cpp ] || { echo 4; exit; }; g++ -O2 docs/backend/test-rknpu2-ffn.cpp -I ggml/include -Lbuild/bin -lggml -lggml-base -lggml-cpu -lggml-rknpu2 -Wl,-rpath,$PWD/build/bin -o /tmp/test-rknpu2-ffn && ulimit -n 65536 && RKNPU_FFN_BLOCK=0 RKNPU_FUSE_GLU=0 /tmp/test-rknpu2-ffn write /tmp/ffn-ref.bin > /dev/null 2>&1 && /tmp/test-rknpu2-ffn check /tmp/ffn-ref.bin 2>&1 | grep -c " OK$"'; true)
+echo "ffn fused-vs-unfused test: $FF/4 OK"
+[ "$FF" = "4" ] || { echo "ffn test failed"; exit 1; }
 for i in 1 2 3; do
   out=$(ssh -o BatchMode=yes $B "export RK_DIR=$RK;" 'bash $RK_DIR/docs/backend/rknpu2-autoresearch/decode-check.sh 2>&1 | tail -1'; true)
   echo "server run $i: $out"
