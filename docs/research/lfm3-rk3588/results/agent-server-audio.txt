@@ -1,0 +1,42 @@
+0.00.001.217 I srv  llama_server: initializing ...
+0.00.002.781 I cmn  common_param: common_params_print_info: verbosity = 3 (adjust with the `-lv N` CLI arg)
+0.00.003.000 I srv  init_listene: The UI is disabled
+0.00.003.003 I srv  init_listene: Use --ui/--no-ui (or deprecated --webui/--no-webui) to enable/disable
+0.00.003.119 W srv  server_setup: security: no API key is set and CORS allows all origins (see https://github.com/ggml-org/llama.cpp/pull/25655)
+0.00.005.303 I srv    load_model: loading model '/home/pi/models/lfm3/LFM3-Audio-2B-Q4_0.gguf'
+0.02.041.608 I cmn          init: llama threadpool init, n_threads = 4
+0.02.321.559 W init_audio: audio input is in experimental stage and may have reduced quality:
+    https://github.com/ggml-org/llama.cpp/discussions/13759
+0.02.321.671 I srv    load_model: loaded multimodal model, '/home/pi/models/lfm3/mmproj-LFM3-Audio-2B-Q8_0.gguf'
+0.02.398.971 I srv    load_model: initializing, n_slots = 4, n_ctx_slot = 8192, kv_unified = 'true'
+0.02.405.412 I srv  server_run_i: model loaded
+0.02.405.515 I srv  server_on_li: listening on http://127.0.0.1:8099
+0.03.256.269 I slot       select: id  0 | task -1 | selected slot by LRU, n_tokens = 0, t_last = -1
+0.03.256.350 I slot launch_slot_: id  0 | task 0 | processing task, is_child = 0
+0.03.270.466 W init: embeddings required but some input tokens were not marked as outputs -> overriding
+0.07.741.617 W init: embeddings required but some input tokens were not marked as outputs -> overriding
+0.07.836.101 W init: embeddings required but some input tokens were not marked as outputs -> overriding
+0.07.929.483 W init: embeddings required but some input tokens were not marked as outputs -> overriding
+0.08.023.642 W init: embeddings required but some input tokens were not marked as outputs -> overriding
+0.08.116.925 W init: embeddings required but some input tokens were not marked as outputs -> overriding
+0.08.204.067 W init: embeddings required but some input tokens were not marked as outputs -> overriding
+0.08.296.994 W init: embeddings required but some input tokens were not marked as outputs -> overriding
+0.10.684.413 W srv          stop: cancel task, id_task = 0
+0.10.684.448 I slot      release: id  0 | task 0 | stop processing: n_tokens = 0, truncated = 0
+0.10.961.219 I slot       select: id  1 | task -1 | selected slot by LRU, n_tokens = 0, t_last = -1
+0.10.961.282 I slot launch_slot_: id  1 | task 72 | processing task, is_child = 0
+0.10.964.337 W init: embeddings required but some input tokens were not marked as outputs -> overriding
+0.11.484.909 W init: embeddings required but some input tokens were not marked as outputs -> overriding
+0.11.630.257 W init: embeddings required but some input tokens were not marked as outputs -> overriding
+0.11.953.311 W init: embeddings required but some input tokens were not marked as outputs -> overriding
+0.12.276.521 W init: embeddings required but some input tokens were not marked as outputs -> overriding
+0.12.599.857 W init: embeddings required but some input tokens were not marked as outputs -> overriding
+0.12.922.368 W init: embeddings required but some input tokens were not marked as outputs -> overriding
+0.13.244.876 W init: embeddings required but some input tokens were not marked as outputs -> overriding
+0.13.567.654 W init: embeddings required but some input tokens were not marked as outputs -> overriding
+0.13.890.756 W init: embeddings required but some input tokens were not marked as outputs -> overriding
+0.14.213.707 W init: embeddings required but some input tokens were not marked as outputs -> overriding
+0.14.289.610 W init: embeddings required but some input tokens were not marked as outputs -> overriding
+0.25.271.855 W srv          stop: cancel task, id_task = 72
+0.25.271.885 I slot      release: id  1 | task 72 | stop processing: n_tokens = 0, truncated = 0
+0.25.365.672 I srv    operator(): operator(): cleaning up before exit...

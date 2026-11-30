@@ -1,0 +1,50 @@
+######## LFM3-VL-2B: images, --reasoning off, image cap 0
+== vl up after 4s, RSS 2380 MiB
+[vision] pizza: 22.02s total | prompt 692 tok 19.35s (35.8 t/s), gen 49 tok (18.6 t/s)
+         -> A margherita pizza with a crispy crust, tomato sauce, melted mozzarella, and fresh basil leaves is shown on a white plate. The background is a clean, light-colored surface that highlights the pizza's vibrant colors.
+[vision] wall: 14.59s total | prompt 529 tok 13.91s (38.0 t/s), gen 13 tok (18.9 t/s)
+         -> The photo was likely taken at the Great Wall of China.
+[vision] moon: 19.63s total | prompt 661 tok 18.19s (36.3 t/s), gen 27 tok (18.7 t/s)
+         -> An astronaut in a white spacesuit relaxing on the moon's surface, holding a green bottle, with Earth visible in the background.
+[vision] cats: 13.24s total | prompt 326 tok 8.00s (40.8 t/s), gen 101 tok (19.2 t/s)
+         -> There are no animals visible in this image. The picture shows a newspaper front page from The New York Times, dated July 21, 1969. It features the headline "MEN WALK ON MOON" with subheadings about astronauts landing on the moon and collecting rocks. The main photograph is a black and white image of
+[vision-tool] PASS 24.03s -> set_timer({"minutes":12,"label":"pizza baking"}) | prompt 1015 tok 22.56s (45.0 t/s), gen 26 tok (18.0 t/s)
+== peak RSS: VmHWM:	 3017348 kB
+######## LFM3-VL-2B: images, --reasoning off, image cap 256
+== vl up after 4s, RSS 2386 MiB
+[vision] pizza:  9.27s total | prompt 267 tok 6.52s (41.0 t/s), gen 53 tok (19.4 t/s)
+         -> The image shows a small, personal-sized pizza with a thick crust, topped with tomato sauce, melted cheese, and fresh basil leaves. The pizza is placed on a white surface, possibly a tablecloth or plate, highlighting its vibrant red and green colors.
+[vision] wall:  6.66s total | prompt 265 tok 6.26s (42.3 t/s), gen 8 tok (19.5 t/s)
+         -> At the great wall of china.
+[vision] moon:  7.69s total | prompt 261 tok 6.24s (41.8 t/s), gen 28 tok (19.5 t/s)
+         -> An astronaut in a white spacesuit relaxes on the moon's surface, holding a green bottle, with Earth visible in the background.
+[vision] cats: 10.49s total | prompt 260 tok 6.18s (42.1 t/s), gen 84 tok (19.4 t/s)
+         -> There are no animals visible in this image. The picture shows a newspaper front page from The New York Times, dated July 21, 1969. It features an article about the moon landing with the headline "MEN WALK ON MOON" and includes a photograph of astronauts on the lunar surface. The text mentions astron
+[vision-tool] PASS 11.14s -> set_timer({"minutes":12,"label":"pizza baking"}) | prompt 590 tok 9.72s (60.7 t/s), gen 26 tok (18.9 t/s)
+== peak RSS: VmHWM:	 2650516 kB
+######## LFM3-VL-2B: images, --reasoning off, image cap 128
+== vl up after 4s, RSS 2383 MiB
+[vision] pizza:  5.23s total | prompt 137 tok 3.14s (43.6 t/s), gen 41 tok (19.9 t/s)
+         -> A small, personal-sized pizza with a thick, slightly charred crust sits on a white surface. It features red tomato sauce, melted white cheese, and fresh green basil leaves scattered across the top.
+[vision] wall:  3.36s total | prompt 137 tok 2.98s (45.9 t/s), gen 8 tok (20.0 t/s)
+         -> At the Great Wall of China.
+[vision] moon:  3.97s total | prompt 133 tok 2.97s (44.9 t/s), gen 20 tok (19.9 t/s)
+         -> An astronaut relaxing on the moon's surface, holding a green bottle with Earth in the background.
+[vision] cats:  5.78s total | prompt 134 tok 2.93s (45.7 t/s), gen 57 tok (19.8 t/s)
+         -> There are no animals visible in this image. The picture shows a newspaper article from The New York Times with the headline "MEN WALK ON MOON." It appears to be about astronauts landing on the moon and collecting rocks, but there are no animals present in the scene.
+[vision-tool] PASS  7.74s -> set_timer({"minutes":12,"label":"Pizza baking timer"}) | prompt 460 tok 6.29s (73.2 t/s), gen 27 tok (19.0 t/s)
+== peak RSS: VmHWM:	 2588344 kB
+######## LFM3-Omni-2B: voice+image with image cap 256
+== omni up after 4s, RSS 2688 MiB
+[voice+image]  7.53s | prompt 302 tok 7.08s (42.7 t/s), gen 8 tok (19.5 t/s)
+         -> This is a Margher
+[vision] pizza:  9.25s total | prompt 266 tok 6.52s (40.8 t/s), gen 53 tok (19.6 t/s)
+         -> A small, round pizza with a puffy, char-marked crust sits on a clear glass plate against a plain white background. It is topped with a layer of red tomato sauce, melted white cheese, and fresh green basil leaves arranged in a circular pattern.
+[vision] wall:  6.96s total | prompt 265 tok 6.31s (42.0 t/s), gen 13 tok (19.6 t/s)
+         -> The photo was probably taken at the Great Wall of China.
+[vision] moon:  7.42s total | prompt 261 tok 6.29s (41.5 t/s), gen 22 tok (19.6 t/s)
+         -> An astronaut reclines on the lunar surface, holding a green bottle, with Earth visible in the background.
+[vision] cats: 11.27s total | prompt 260 tok 6.23s (41.7 t/s), gen 99 tok (19.5 t/s)
+         -> There are **one** animal in the picture — a single **bird**, shown in the black‑and‑white photograph in the center of the newspaper. It is depicted with its head turned toward the right, appearing to look at or inspect the lunar surface (the "A Powery Surface Is Closely Explored" article), i.e., it 
+== peak RSS: VmHWM:	 2943508 kB
+ALL-DONE

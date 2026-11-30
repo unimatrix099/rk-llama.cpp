@@ -1,0 +1,224 @@
+-rw-rw-r-- 1 pi pi 1846238496 Nov 29 13:16 /home/pi/models/lfm3/LFM3-1.7B-Q8_0.gguf
+-rw-rw-r-- 1 pi pi  559874848 Nov 29 13:15 /home/pi/models/mmproj-gemma-4-E4B-it-Q8_0.gguf
+
+/home/pi/eval-data:
+total 9356
+drwxrwxr-x  2 pi pi    4096 Nov 29 13:16 .
+drwx------ 20 pi pi    4096 Nov 29 13:15 ..
+-rw-rw-r--  1 pi pi   95309 Nov 29 13:16 arc-challenge-validation.bin
+-rw-rw-r--  1 pi pi  154711 Nov 29 13:16 arc-easy-validation.bin
+-rw-rw-r--  1 pi pi 7770677 Nov 29 13:16 hellaswag_val_full.txt
+-rw-rw-r--  1 pi pi  762276 Nov 29 13:16 mmlu-validation.bin
+-rw-rw-r--  1 pi pi  622158 Nov 29 13:16 truthful-qa-validation.bin
+-rw-rw-r--  1 pi pi  155325 Nov 29 13:16 winogrande-debiased-eval.csv
+[13:16:11] dl done
+[13:16:11] done
+[13:21:06] lfm pp128
+[13:21:14] lfm pp512
+[13:21:34] lfm pp1024
+[13:22:09] lfm pp2048
+[13:23:17] lfm pp4096
+[13:25:36] lfm pp8192
+[13:29:03] lfm pp16384
+[13:37:22] lfm pp32768
+[14:00:05] lfm tg32 @ depth 0
+[14:00:11] lfm tg32 @ depth 1024
+[14:00:28] lfm tg32 @ depth 2048
+[14:00:56] lfm tg32 @ depth 4096
+[14:01:48] lfm tg32 @ depth 8192
+[14:03:38] lfm tg32 @ depth 16384
+[14:07:58] lfm tg32 @ depth 32000
+[14:19:10] server lfm up
+lfm 1000 needle 824 100.8 18.6 True {'VmHWM': 2666, 'VmRSS': 2666}
+lfm 1000 summary 817 101.0 18.44 None {'VmHWM': 2666, 'VmRSS': 2666}
+lfm 4000 needle 3322 93.0 13.77 True {'VmHWM': 2690, 'VmRSS': 2690}
+lfm 4000 summary 3315 93.0 13.67 None {'VmHWM': 2691, 'VmRSS': 2691}
+lfm 8000 needle 6516 84.4 10.54 True {'VmHWM': 2745, 'VmRSS': 2745}
+lfm 8000 summary 6509 84.5 10.42 None {'VmHWM': 2746, 'VmRSS': 2746}
+lfm 16000 needle 13005 71.1 7.18 True {'VmHWM': 2840, 'VmRSS': 2840}
+lfm 16000 summary 12998 71.1 7.14 None {'VmHWM': 2843, 'VmRSS': 2843}
+lfm 30000 needle 24939 55.3 4.5 True {'VmHWM': 3014, 'VmRSS': 3014}
+lfm 30000 summary 24932 55.3 4.49 None {'VmHWM': 3018, 'VmRSS': 3018}
+[14:46:39] lfm ppl c=512 chunks=32
+[14:49:58] lfm ppl c=2048 chunks=8
+[14:53:25] lfm ppl c=8192 chunks=2
+[14:57:29] vl ppl c=512 chunks=32
+[15:01:03] lfm kld base (Q8_0)
+[15:02:05] lfm kld QAD-Q4_0 vs Q8_0
+[15:02:32] lfm hellaswag
+[15:17:58] lfm winogrande
+[15:21:32] lfm arc-c
+[15:24:10] lfm arc-e
+[15:27:04] lfm mmlu
+[15:36:43] lfm truthfulqa
+[15:36:52] vl hellaswag
+[15:52:20] vl winogrande
+[15:55:54] vl arc-c
+[15:58:32] vl arc-e
+[16:01:25] vl mmlu
+[16:11:05] vl truthfulqa
+29 items: {'chart': 4, 'color': 4, 'count': 6, 'ocr': 9, 'photo': 6}
+[16:11:14] images vl-full
+[vl-full] OK   ocr   ocr0.png           6.09s  -> 'XDA-859'  (want 'xda-859')
+[vl-full] OK   ocr   ocr1.png           6.05s  -> 'EDY-858'  (want 'edy-858')
+[vl-full] OK   ocr   ocr2.png           6.05s  -> 'PBA-195'  (want 'pba-195')
+[vl-full] OK   ocr   ocr3.png           6.05s  -> 'WAU-303'  (want 'wau-303')
+[vl-full] OK   ocr   ocr4.png           6.05s  -> 'UPH-559'  (want 'uph-559')
+[vl-full] OK   ocr   ocr5.png           6.10s  -> 'FZP-448'  (want 'fzp-448')
+[vl-full] OK   ocr   price0.png         6.52s  -> '3.40'  (want '3.40')
+[vl-full] OK   ocr   price1.png         6.51s  -> '2.75'  (want '2.75')
+[vl-full] OK   ocr   price2.png         6.51s  -> '11.90'  (want '11.90')
+[vl-full] OK   count count0.png         8.09s  -> '2'  (want '2')
+[vl-full] OK   count count1.png         8.09s  -> '3'  (want '3')
+[vl-full] OK   count count2.png         8.08s  -> '4'  (want '4')
+[vl-full] OK   count count3.png         8.09s  -> '5'  (want '5')
+[vl-full] OK   count count4.png         8.09s  -> '6'  (want '6')
+[vl-full] OK   count count5.png         8.09s  -> '7'  (want '7')
+[vl-full] OK   color color0.png         6.05s  -> 'Red'  (want 'red')
+[vl-full] OK   color color1.png         6.05s  -> 'Green'  (want 'green')
+[vl-full] OK   color color2.png         6.05s  -> 'Blue'  (want 'blue')
+[vl-full] OK   color color3.png         6.10s  -> 'Yellow'  (want 'yellow')
+[vl-full] OK   chart chart0.png         8.07s  -> 'D'  (want 'd')
+[vl-full] OK   chart chart1.png         8.08s  -> '43'  (want '43')
+[vl-full] OK   chart chart2.png         8.06s  -> 'B'  (want 'b')
+[vl-full] OK   chart chart3.png         8.08s  -> '66'  (want '66')
+[vl-full] OK   photo Pizza.jpg         19.45s  -> 'Pizza.'  (want 'pizza')
+[vl-full] OK   photo ChineseWall.jpg   14.10s  -> 'Great Wall of China'  (want 'great wall')
+[vl-full] OK   photo Moon.jpg          19.50s  -> 'The main subject is an astronaut relaxing on a moon-like surface, located in out'  (want 'astronaut')
+[vl-full] MISS photo Titanic.jpg       25.57s  -> 'The image shows a man and a woman standing close together with their arms outstr'  (want 'ship')
+[vl-full] OK   photo Singapore.jpg      9.56s  -> 'Singapore'  (want 'singapore')
+[vl-full] OK   photo test-1.jpeg        8.28s  -> 'Moon landing.'  (want 'moon')
+[vl-full] SCORE 28/29 {'chart': '4/4', 'color': '4/4', 'count': '6/6', 'ocr': '9/9', 'photo': '5/6'} | median 8.07s per image, mean 8.88s
+VmHWM:	 3320176 kB
+[16:15:41] images vl-256
+[vl-256] OK   ocr   ocr0.png           6.07s  -> 'XDA-859'  (want 'xda-859')
+[vl-256] OK   ocr   ocr1.png           6.05s  -> 'EDY-858'  (want 'edy-858')
+[vl-256] OK   ocr   ocr2.png           6.05s  -> 'PBA-195'  (want 'pba-195')
+[vl-256] OK   ocr   ocr3.png           6.05s  -> 'WAU-303'  (want 'wau-303')
+[vl-256] OK   ocr   ocr4.png           6.05s  -> 'UPH-559'  (want 'uph-559')
+[vl-256] OK   ocr   ocr5.png           6.10s  -> 'FZP-448'  (want 'fzp-448')
+[vl-256] OK   ocr   price0.png         6.52s  -> '3.40'  (want '3.40')
+[vl-256] OK   ocr   price1.png         6.52s  -> '2.75'  (want '2.75')
+[vl-256] OK   ocr   price2.png         6.52s  -> '11.90'  (want '11.90')
+[vl-256] OK   count count0.png         6.29s  -> '2'  (want '2')
+[vl-256] OK   count count1.png         6.29s  -> '3'  (want '3')
+[vl-256] OK   count count2.png         6.29s  -> '4'  (want '4')
+[vl-256] MISS count count3.png         6.29s  -> '6'  (want '5')
+[vl-256] OK   count count4.png         6.29s  -> '6'  (want '6')
+[vl-256] OK   count count5.png         6.29s  -> '7'  (want '7')
+[vl-256] OK   color color0.png         6.05s  -> 'Red'  (want 'red')
+[vl-256] OK   color color1.png         6.05s  -> 'Green'  (want 'green')
+[vl-256] OK   color color2.png         6.05s  -> 'Blue'  (want 'blue')
+[vl-256] OK   color color3.png         6.10s  -> 'Yellow'  (want 'yellow')
+[vl-256] OK   chart chart0.png         6.27s  -> 'D'  (want 'd')
+[vl-256] OK   chart chart1.png         6.29s  -> '43'  (want '43')
+[vl-256] OK   chart chart2.png         6.27s  -> 'B'  (want 'b')
+[vl-256] OK   chart chart3.png         6.29s  -> '66'  (want '66')
+[vl-256] OK   photo Pizza.jpg          6.80s  -> 'Pizza.'  (want 'pizza')
+[vl-256] OK   photo ChineseWall.jpg    6.52s  -> 'Great wall of china'  (want 'great wall')
+[vl-256] OK   photo Moon.jpg           7.66s  -> 'The main subject is an astronaut relaxing on a moon-like surface, located in out'  (want 'astronaut')
+[vl-256] OK   photo Titanic.jpg        8.01s  -> "A man and woman, both with arms outstretched, standing on a ship's rail as the s"  (want 'ship')
+[vl-256] OK   photo Singapore.jpg      6.75s  -> 'Singapore'  (want 'singapore')
+[vl-256] OK   photo test-1.jpeg        6.41s  -> 'Moon landing'  (want 'moon')
+[vl-256] SCORE 28/29 {'chart': '4/4', 'color': '4/4', 'count': '5/6', 'ocr': '9/9', 'photo': '6/6'} | median 6.29s per image, mean 6.39s
+VmHWM:	 2917708 kB
+[16:18:55] images gemma-npu
+[gemma-npu] OK   ocr   ocr0.png           7.73s  -> 'XDA-859'  (want 'xda-859')
+[gemma-npu] OK   ocr   ocr1.png           5.35s  -> 'EDY-858'  (want 'edy-858')
+[gemma-npu] OK   ocr   ocr2.png           5.45s  -> 'PBA-195'  (want 'pba-195')
+[gemma-npu] OK   ocr   ocr3.png           5.45s  -> 'WAU-303'  (want 'wau-303')
+[gemma-npu] OK   ocr   ocr4.png           5.46s  -> 'UPH-559'  (want 'uph-559')
+[gemma-npu] OK   ocr   ocr5.png           5.45s  -> 'FZP-448'  (want 'fzp-448')
+[gemma-npu] OK   ocr   price0.png         5.80s  -> '3.40'  (want '3.40')
+[gemma-npu] OK   ocr   price1.png         5.28s  -> '2.75'  (want '2.75')
+[gemma-npu] OK   ocr   price2.png         5.38s  -> '11.90'  (want '11.90')
+[gemma-npu] OK   count count0.png         6.85s  -> '2'  (want '2')
+[gemma-npu] MISS count count1.png         6.34s  -> '6'  (want '3')
+[gemma-npu] MISS count count2.png         6.34s  -> '6'  (want '4')
+[gemma-npu] MISS count count3.png         6.34s  -> '8'  (want '5')
+[gemma-npu] MISS count count4.png         6.44s  -> '13'  (want '6')
+[gemma-npu] MISS count count5.png         6.45s  -> '11'  (want '7')
+[gemma-npu] OK   color color0.png         4.81s  -> 'Red'  (want 'red')
+[gemma-npu] OK   color color1.png         4.79s  -> 'Green'  (want 'green')
+[gemma-npu] OK   color color2.png         4.79s  -> 'Blue'  (want 'blue')
+[gemma-npu] OK   color color3.png         4.79s  -> 'Yellow'  (want 'yellow')
+[gemma-npu] OK   chart chart0.png         6.36s  -> 'D'  (want 'd')
+[gemma-npu] MISS chart chart1.png         6.45s  -> '31'  (want '43')
+[gemma-npu] OK   chart chart2.png         6.34s  -> 'B'  (want 'b')
+[gemma-npu] OK   chart chart3.png         6.45s  -> '66'  (want '66')
+[gemma-npu] OK   photo Pizza.jpg         17.38s  -> 'Pizza'  (want 'pizza')
+[gemma-npu] OK   photo ChineseWall.jpg   12.47s  -> 'The Great Wall of China'  (want 'great wall')
+[gemma-npu] OK   photo Moon.jpg          17.31s  -> 'The main subject is an astronaut, and they are located in a desolate, lunar-like'  (want 'astronaut')
+[gemma-npu] OK   photo Titanic.jpg       22.69s  -> 'Two people are standing on a ship at sunset, looking out over the water.'  (want 'ship')
+[gemma-npu] MISS photo Singapore.jpg     10.77s  -> 'The image provided is a photograph of a city skyline, and based on the landmarks'  (want 'singapore')
+[gemma-npu] OK   photo test-1.jpeg        7.15s  -> 'The first man walking on the moon.'  (want 'moon')
+[gemma-npu] SCORE 22/29 {'chart': '3/4', 'color': '4/4', 'count': '1/6', 'ocr': '9/9', 'photo': '5/6'} | median 6.34s per image, mean 7.68s
+VmHWM:	10074456 kB
+[16:23:57] images gemma-cpu
+[gemma-cpu] OK   ocr   ocr0.png           8.66s  -> 'XDA-859'  (want 'xda-859')
+[gemma-cpu] OK   ocr   ocr1.png           8.48s  -> 'EDY-858'  (want 'edy-858')
+[gemma-cpu] OK   ocr   ocr2.png           8.64s  -> 'PBA-195'  (want 'pba-195')
+[gemma-cpu] OK   ocr   ocr3.png           8.64s  -> 'WAU-303'  (want 'wau-303')
+[gemma-cpu] OK   ocr   ocr4.png           8.63s  -> 'UPH-559'  (want 'uph-559')
+[gemma-cpu] OK   ocr   ocr5.png           8.63s  -> 'FZP-448'  (want 'fzp-448')
+[gemma-cpu] OK   ocr   price0.png         8.48s  -> '3.40'  (want '3.40')
+[gemma-cpu] OK   ocr   price1.png         8.47s  -> '2.75'  (want '2.75')
+[gemma-cpu] OK   ocr   price2.png         8.62s  -> '11.90'  (want '11.90')
+[gemma-cpu] OK   count count0.png         9.96s  -> '2'  (want '2')
+[gemma-cpu] MISS count count1.png         9.95s  -> '5'  (want '3')
+[gemma-cpu] MISS count count2.png         9.95s  -> '5'  (want '4')
+[gemma-cpu] MISS count count3.png         9.95s  -> '7'  (want '5')
+[gemma-cpu] MISS count count4.png         9.95s  -> '7'  (want '6')
+[gemma-cpu] MISS count count5.png         9.95s  -> '9'  (want '7')
+[gemma-cpu] OK   color color0.png         7.58s  -> 'Red'  (want 'red')
+[gemma-cpu] OK   color color1.png         7.58s  -> 'Green'  (want 'green')
+[gemma-cpu] OK   color color2.png         7.58s  -> 'Blue'  (want 'blue')
+[gemma-cpu] OK   color color3.png         7.58s  -> 'Yellow'  (want 'yellow')
+[gemma-cpu] OK   chart chart0.png         9.96s  -> 'D'  (want 'd')
+[gemma-cpu] OK   chart chart1.png        10.11s  -> '43'  (want '43')
+[gemma-cpu] OK   chart chart2.png         9.96s  -> 'B'  (want 'b')
+[gemma-cpu] OK   chart chart3.png        10.10s  -> '66'  (want '66')
+[gemma-cpu] OK   photo Pizza.jpg         24.16s  -> 'Pizza.'  (want 'pizza')
+[gemma-cpu] OK   photo ChineseWall.jpg   18.44s  -> 'Great Wall of China'  (want 'great wall')
+[gemma-cpu] OK   photo Moon.jpg          26.85s  -> 'The main subject is an astronaut in a spacesuit holding a green bottle of beer, '  (want 'astronaut')
+[gemma-cpu] OK   photo Titanic.jpg       33.77s  -> 'Two people, a man and a woman, are standing on what appears to be a ship against'  (want 'ship')
+[gemma-cpu] OK   photo Singapore.jpg     13.00s  -> 'Singapore'  (want 'singapore')
+[gemma-cpu] OK   photo test-1.jpeg       10.98s  -> 'Apollo 11 Moon landing.'  (want 'moon')
+[gemma-cpu] SCORE 24/29 {'chart': '4/4', 'color': '4/4', 'count': '1/6', 'ocr': '9/9', 'photo': '6/6'} | median 9.95s per image, mean 11.54s
+VmHWM:	 9140380 kB
+[16:29:46] gemma-npu hellaswag
+[16:38:25] gemma-npu winogrande
+[16:41:46] gemma-npu arc-c
+[16:44:08] gemma-npu arc-e
+[16:46:47] gemma-npu mmlu
+[16:52:59] gemma-npu truthfulqa
+[16:53:55] gemma-cpu hellaswag
+[17:43:00] gemma-cpu winogrande
+[17:53:25] gemma-cpu arc-c
+[18:01:07] gemma-cpu arc-e
+[18:09:52] gemma-cpu mmlu
+[18:40:17] gemma-cpu truthfulqa
+[18:40:57] done
+[18:43:10] lfm truthfulqa (np16)
+[18:52:00] lfm arc-c (np16)
+[18:56:03] lfm arc-e (np16)
+[19:01:31] vl truthfulqa (np16)
+[19:10:21] vl arc-c (np16)
+[19:14:23] vl arc-e (np16)
+[19:19:52] gemma-npu truthfulqa (np16)
+[19:21:15] gemma-npu arc-c (np16)
+[19:21:30] gemma-npu arc-e (np16)
+[19:21:44] gemma-cpu truthfulqa (np16)
+[19:21:50] gemma-cpu arc-c (np16)
+[19:21:56] gemma-cpu arc-e (np16)
+[19:22:02] rerun done
+[19:22:32]  truthfulqa (np16)
+[19:22:32]  arc-c (np16)
+[19:22:32]  arc-e (np16)
+[19:23:42] gemma-npu truthfulqa (np16 c1024)
+[19:28:25] gemma-npu arc-c (np16 c1024)
+[19:31:37] gemma-npu arc-e (np16 c1024)
+[19:35:30] gemma-cpu truthfulqa (np16 c1024)
+[20:01:02] gemma-cpu arc-c (np16 c1024)
+[20:12:16] gemma-cpu arc-e (np16 c1024)
+[20:27:25] rerun gemma done

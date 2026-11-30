@@ -1,0 +1,420 @@
+[
+ {
+  "label": "vl-full",
+  "kind": "ocr",
+  "file": "ocr0.png",
+  "ok": true,
+  "wall_s": 6.09,
+  "prompt_n": 247,
+  "prompt_ms": 5853.282,
+  "gen_n": 5,
+  "answer": "XDA-859",
+  "expected": [
+   "xda-859"
+  ]
+ },
+ {
+  "label": "vl-full",
+  "kind": "ocr",
+  "file": "ocr1.png",
+  "ok": true,
+  "wall_s": 6.05,
+  "prompt_n": 247,
+  "prompt_ms": 5829.827,
+  "gen_n": 5,
+  "answer": "EDY-858",
+  "expected": [
+   "edy-858"
+  ]
+ },
+ {
+  "label": "vl-full",
+  "kind": "ocr",
+  "file": "ocr2.png",
+  "ok": true,
+  "wall_s": 6.05,
+  "prompt_n": 247,
+  "prompt_ms": 5831.99,
+  "gen_n": 5,
+  "answer": "PBA-195",
+  "expected": [
+   "pba-195"
+  ]
+ },
+ {
+  "label": "vl-full",
+  "kind": "ocr",
+  "file": "ocr3.png",
+  "ok": true,
+  "wall_s": 6.05,
+  "prompt_n": 247,
+  "prompt_ms": 5830.965,
+  "gen_n": 5,
+  "answer": "WAU-303",
+  "expected": [
+   "wau-303"
+  ]
+ },
+ {
+  "label": "vl-full",
+  "kind": "ocr",
+  "file": "ocr4.png",
+  "ok": true,
+  "wall_s": 6.05,
+  "prompt_n": 247,
+  "prompt_ms": 5830.235,
+  "gen_n": 5,
+  "answer": "UPH-559",
+  "expected": [
+   "uph-559"
+  ]
+ },
+ {
+  "label": "vl-full",
+  "kind": "ocr",
+  "file": "ocr5.png",
+  "ok": true,
+  "wall_s": 6.1,
+  "prompt_n": 247,
+  "prompt_ms": 5830.359,
+  "gen_n": 6,
+  "answer": "FZP-448",
+  "expected": [
+   "fzp-448"
+  ]
+ },
+ {
+  "label": "vl-full",
+  "kind": "ocr",
+  "file": "price0.png",
+  "ok": true,
+  "wall_s": 6.52,
+  "prompt_n": 270,
+  "prompt_ms": 6354.321,
+  "gen_n": 4,
+  "answer": "3.40",
+  "expected": [
+   "3.40",
+   "3,40"
+  ]
+ },
+ {
+  "label": "vl-full",
+  "kind": "ocr",
+  "file": "price1.png",
+  "ok": true,
+  "wall_s": 6.51,
+  "prompt_n": 270,
+  "prompt_ms": 6346.923,
+  "gen_n": 4,
+  "answer": "2.75",
+  "expected": [
+   "2.75",
+   "2,75"
+  ]
+ },
+ {
+  "label": "vl-full",
+  "kind": "ocr",
+  "file": "price2.png",
+  "ok": true,
+  "wall_s": 6.51,
+  "prompt_n": 270,
+  "prompt_ms": 6348.794,
+  "gen_n": 4,
+  "answer": "11.90",
+  "expected": [
+   "11.90",
+   "11,90"
+  ]
+ },
+ {
+  "label": "vl-full",
+  "kind": "count",
+  "file": "count0.png",
+  "ok": true,
+  "wall_s": 8.09,
+  "prompt_n": 327,
+  "prompt_ms": 8032.35,
+  "gen_n": 2,
+  "answer": "2",
+  "expected": [
+   "2",
+   "two"
+  ]
+ },
+ {
+  "label": "vl-full",
+  "kind": "count",
+  "file": "count1.png",
+  "ok": true,
+  "wall_s": 8.09,
+  "prompt_n": 327,
+  "prompt_ms": 8026.936,
+  "gen_n": 2,
+  "answer": "3",
+  "expected": [
+   "3",
+   "three"
+  ]
+ },
+ {
+  "label": "vl-full",
+  "kind": "count",
+  "file": "count2.png",
+  "ok": true,
+  "wall_s": 8.08,
+  "prompt_n": 327,
+  "prompt_ms": 8022.462,
+  "gen_n": 2,
+  "answer": "4",
+  "expected": [
+   "4",
+   "four"
+  ]
+ },
+ {
+  "label": "vl-full",
+  "kind": "count",
+  "file": "count3.png",
+  "ok": true,
+  "wall_s": 8.09,
+  "prompt_n": 327,
+  "prompt_ms": 8025.106,
+  "gen_n": 2,
+  "answer": "5",
+  "expected": [
+   "5",
+   "five"
+  ]
+ },
+ {
+  "label": "vl-full",
+  "kind": "count",
+  "file": "count4.png",
+  "ok": true,
+  "wall_s": 8.09,
+  "prompt_n": 327,
+  "prompt_ms": 8025.092,
+  "gen_n": 2,
+  "answer": "6",
+  "expected": [
+   "6",
+   "six"
+  ]
+ },
+ {
+  "label": "vl-full",
+  "kind": "count",
+  "file": "count5.png",
+  "ok": true,
+  "wall_s": 8.09,
+  "prompt_n": 327,
+  "prompt_ms": 8026.226,
+  "gen_n": 2,
+  "answer": "7",
+  "expected": [
+   "7",
+   "seven"
+  ]
+ },
+ {
+  "label": "vl-full",
+  "kind": "color",
+  "file": "color0.png",
+  "ok": true,
+  "wall_s": 6.05,
+  "prompt_n": 249,
+  "prompt_ms": 5991.085,
+  "gen_n": 2,
+  "answer": "Red",
+  "expected": [
+   "red"
+  ]
+ },
+ {
+  "label": "vl-full",
+  "kind": "color",
+  "file": "color1.png",
+  "ok": true,
+  "wall_s": 6.05,
+  "prompt_n": 249,
+  "prompt_ms": 5989.961,
+  "gen_n": 2,
+  "answer": "Green",
+  "expected": [
+   "green"
+  ]
+ },
+ {
+  "label": "vl-full",
+  "kind": "color",
+  "file": "color2.png",
+  "ok": true,
+  "wall_s": 6.05,
+  "prompt_n": 249,
+  "prompt_ms": 5989.203,
+  "gen_n": 2,
+  "answer": "Blue",
+  "expected": [
+   "blue"
+  ]
+ },
+ {
+  "label": "vl-full",
+  "kind": "color",
+  "file": "color3.png",
+  "ok": true,
+  "wall_s": 6.1,
+  "prompt_n": 249,
+  "prompt_ms": 5990.007,
+  "gen_n": 3,
+  "answer": "Yellow",
+  "expected": [
+   "yellow"
+  ]
+ },
+ {
+  "label": "vl-full",
+  "kind": "chart",
+  "file": "chart0.png",
+  "ok": true,
+  "wall_s": 8.07,
+  "prompt_n": 326,
+  "prompt_ms": 8006.15,
+  "gen_n": 2,
+  "answer": "D",
+  "expected": [
+   "d"
+  ]
+ },
+ {
+  "label": "vl-full",
+  "kind": "chart",
+  "file": "chart1.png",
+  "ok": true,
+  "wall_s": 8.08,
+  "prompt_n": 327,
+  "prompt_ms": 8023.481,
+  "gen_n": 2,
+  "answer": "43",
+  "expected": [
+   "43"
+  ]
+ },
+ {
+  "label": "vl-full",
+  "kind": "chart",
+  "file": "chart2.png",
+  "ok": true,
+  "wall_s": 8.06,
+  "prompt_n": 326,
+  "prompt_ms": 8003.295,
+  "gen_n": 2,
+  "answer": "B",
+  "expected": [
+   "b"
+  ]
+ },
+ {
+  "label": "vl-full",
+  "kind": "chart",
+  "file": "chart3.png",
+  "ok": true,
+  "wall_s": 8.08,
+  "prompt_n": 327,
+  "prompt_ms": 8023.856,
+  "gen_n": 2,
+  "answer": "66",
+  "expected": [
+   "66"
+  ]
+ },
+ {
+  "label": "vl-full",
+  "kind": "photo",
+  "file": "Pizza.jpg",
+  "ok": true,
+  "wall_s": 19.45,
+  "prompt_n": 696,
+  "prompt_ms": 19215.27,
+  "gen_n": 4,
+  "answer": "Pizza.",
+  "expected": [
+   "pizza"
+  ]
+ },
+ {
+  "label": "vl-full",
+  "kind": "photo",
+  "file": "ChineseWall.jpg",
+  "ok": true,
+  "wall_s": 14.1,
+  "prompt_n": 529,
+  "prompt_ms": 13849.644,
+  "gen_n": 5,
+  "answer": "Great Wall of China",
+  "expected": [
+   "great wall"
+  ]
+ },
+ {
+  "label": "vl-full",
+  "kind": "photo",
+  "file": "Moon.jpg",
+  "ok": true,
+  "wall_s": 19.5,
+  "prompt_n": 671,
+  "prompt_ms": 18183.648,
+  "gen_n": 25,
+  "answer": "The main subject is an astronaut relaxing on a moon-like surface, located in outer space with Earth visible in the background.",
+  "expected": [
+   "astronaut"
+  ]
+ },
+ {
+  "label": "vl-full",
+  "kind": "photo",
+  "file": "Titanic.jpg",
+  "ok": false,
+  "wall_s": 25.57,
+  "prompt_n": 823,
+  "prompt_ms": 24072.655,
+  "gen_n": 28,
+  "answer": "The image shows a man and a woman standing close together with their arms outstretched, set against a backdrop of water and sky.",
+  "expected": [
+   "ship",
+   "titanic",
+   "boat",
+   "liner"
+  ]
+ },
+ {
+  "label": "vl-full",
+  "kind": "photo",
+  "file": "Singapore.jpg",
+  "ok": true,
+  "wall_s": 9.56,
+  "prompt_n": 374,
+  "prompt_ms": 9486.491,
+  "gen_n": 2,
+  "answer": "Singapore",
+  "expected": [
+   "singapore"
+  ]
+ },
+ {
+  "label": "vl-full",
+  "kind": "photo",
+  "file": "test-1.jpeg",
+  "ok": true,
+  "wall_s": 8.28,
+  "prompt_n": 329,
+  "prompt_ms": 8051.403,
+  "gen_n": 5,
+  "answer": "Moon landing.",
+  "expected": [
+   "moon"
+  ]
+ }
+]

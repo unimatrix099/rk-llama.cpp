@@ -1,0 +1,200 @@
+######## LFM3-1.7B: tool calling, --reasoning off
+== textnr up after 4s, RSS 2182 MiB
+[text-tools] PASS  4.53s | 'Turn on the kitchen lights.' -> set_light({"room":"kitchen","state":"on"}) | prompt 326 tok 3.21s (101.6 t/s), gen 26 tok (19.3 t/s)
+[text-tools] PASS  1.50s | 'Set a timer for ten minutes for the pasta.' -> set_timer({"minutes":10,"label":"pasta"}) | prompt 20 tok 0.25s (81.5 t/s), gen 25 tok (19.3 t/s)
+[text-tools] PASS  1.72s | "What's the weather going to be like in Bucharest tomorrow?" -> get_weather({"city":"Bucharest","day":"tomorrow"}) | prompt 23 tok 0.31s (74.1 t/s), gen 28 tok (19.3 t/s)
+[text-tools] PASS  2.03s | 'Dim the bedroom light to thirty percent.' -> set_light({"room":"bedroom","state":"on","brightness":30}) | prompt 18 tok 0.26s (68.0 t/s), gen 35 tok (19.3 t/s)
+[text-tools] PASS  1.15s | 'Play some jazz.' -> play_music({"query":"jazz"}) | prompt 14 tok 0.22s (64.7 t/s), gen 19 tok (19.3 t/s)
+[text-tools] PASS  1.59s | 'Switch off the lights in the living room.' -> set_light({"room":"living room","state":"off"}) | prompt 19 tok 0.28s (66.8 t/s), gen 26 tok (19.3 t/s)
+[text-tools] FAIL  1.59s | 'How many minutes are there in two hours?' -> text: 'Two hours is equal to 120 minutes.' calls=[{'type': 'function', 'function': {'name': 'set_timer', 'arguments': '{"minutes":120}'}, 'id': 'C7VTCW0nj7MlEUYsFHYIZBgbOVz6zl9K'}] | prompt 19 tok 0.28s (66.9 t/s), gen 26 tok (19.3 t/s)
+[text-tools] tool-call score: 6/7
+== peak RSS: VmHWM:	 2288220 kB
+######## llama-bench (pp512 / tg128, -t 4, A76)
+[LFM3-1.7B-QAD-Q4_0] | model                          |       size |     params | backend    | threads |            test |                  t/s |
+[LFM3-1.7B-QAD-Q4_0] | ------------------------------ | ---------: | ---------: | ---------- | ------: | --------------: | -------------------: |
+[LFM3-1.7B-QAD-Q4_0] | lfm3 1.7B Q4_0                 | 993.13 MiB |     1.73 B | CPU        |       4 |           pp512 |        103.08 ± 0.02 |
+[LFM3-1.7B-QAD-Q4_0] | lfm3 1.7B Q4_0                 | 993.13 MiB |     1.73 B | CPU        |       4 |           tg128 |         20.59 ± 0.01 |
+[LFM3-VL-2B-QAD-Q4_0] | model                          |       size |     params | backend    | threads |            test |                  t/s |
+[LFM3-VL-2B-QAD-Q4_0] | ------------------------------ | ---------: | ---------: | ---------- | ------: | --------------: | -------------------: |
+[LFM3-VL-2B-QAD-Q4_0] | lfm3 1.7B Q4_0                 | 993.13 MiB |     1.73 B | CPU        |       4 |           pp512 |        103.18 ± 0.01 |
+[LFM3-VL-2B-QAD-Q4_0] | lfm3 1.7B Q4_0                 | 993.13 MiB |     1.73 B | CPU        |       4 |           tg128 |         20.56 ± 0.01 |
+[LFM3-Omni-2B-Q4_0] | model                          |       size |     params | backend    | threads |            test |                  t/s |
+[LFM3-Omni-2B-Q4_0] | ------------------------------ | ---------: | ---------: | ---------- | ------: | --------------: | -------------------: |
+[LFM3-Omni-2B-Q4_0] | lfm3 1.7B Q4_0                 | 993.13 MiB |     1.73 B | CPU        |       4 |           pp512 |        103.15 ± 0.01 |
+[LFM3-Omni-2B-Q4_0] | lfm3 1.7B Q4_0                 | 993.13 MiB |     1.73 B | CPU        |       4 |           tg128 |         20.57 ± 0.00 |
+[LFM3-Audio-2B-Q4_0] | model                          |       size |     params | backend    | threads |            test |                  t/s |
+[LFM3-Audio-2B-Q4_0] | ------------------------------ | ---------: | ---------: | ---------- | ------: | --------------: | -------------------: |
+[LFM3-Audio-2B-Q4_0] | lfm3 1.7B Q4_0                 | 993.13 MiB |     1.73 B | CPU        |       4 |           pp512 |        103.12 ± 0.01 |
+[LFM3-Audio-2B-Q4_0] | lfm3 1.7B Q4_0                 | 993.13 MiB |     1.73 B | CPU        |       4 |           tg128 |         20.70 ± 0.00 |
+[d1-2B-Q4_0] | model                          |       size |     params | backend    | threads |            test |                  t/s |
+[d1-2B-Q4_0] | ------------------------------ | ---------: | ---------: | ---------- | ------: | --------------: | -------------------: |
+[d1-2B-Q4_0] | lfm3 1.7B Q4_0                 | 993.13 MiB |     1.73 B | CPU        |       4 |           pp512 |        100.78 ± 0.03 |
+[d1-2B-Q4_0] | lfm3 1.7B Q4_0                 | 993.13 MiB |     1.73 B | CPU        |       4 |           tg128 |         19.98 ± 0.01 |
+######## LFM3-VL-2B: images
+== vl up after 4s, RSS 2381 MiB
+Traceback (most recent call last):
+  File "/home/pi/lfm3-tests/lfm3test.py", line 199, in <module>
+    globals()["t_" + sys.argv[1].replace("-", "_")]()
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/home/pi/lfm3-tests/lfm3test.py", line 107, in t_vision
+    {"type": "image_url", "image_url": {"url": data_url(IMAGES[k], mime)}}, {"type": "text", "text": q}]}],
+                                               ~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/home/pi/lfm3-tests/lfm3test.py", line 59, in data_url
+    with open(path, "rb") as f:
+         ~~~~^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/home/pi/vlm-bench/Pizza.jpg'
+Traceback (most recent call last):
+  File "/home/pi/lfm3-tests/lfm3test.py", line 199, in <module>
+    globals()["t_" + sys.argv[1].replace("-", "_")]()
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/home/pi/lfm3-tests/lfm3test.py", line 116, in t_vision_tool
+    {"type": "image_url", "image_url": {"url": data_url(IMAGES["pizza"], "image/jpeg")}},
+                                               ~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/pi/lfm3-tests/lfm3test.py", line 59, in data_url
+    with open(path, "rb") as f:
+         ~~~~^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/home/pi/vlm-bench/Pizza.jpg'
+== RSS now 2381 MiB
+== peak RSS: VmHWM:	 2488136 kB
+######## d1-2B: decisions
+== d1 up after 4s, RSS 2277 MiB
+Traceback (most recent call last):
+  File "/home/pi/lfm3-tests/lfm3test.py", line 199, in <module>
+    globals()["t_" + sys.argv[1].replace("-", "_")]()
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/home/pi/lfm3-tests/lfm3test.py", line 134, in t_decision
+    r, dt = post("/v1/systemone", {"state": None, "files": [data_url(IMAGES[k], mime)], "questions": qs})
+                                                            ~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/home/pi/lfm3-tests/lfm3test.py", line 59, in data_url
+    with open(path, "rb") as f:
+         ~~~~^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/home/pi/vlm-bench/Pizza.jpg'
+== RSS now 2277 MiB
+== peak RSS: VmHWM:	 2332144 kB
+######## LFM3-Audio-2B: speech out (makes the voice commands), speech in
+== audio up after 4s, RSS 2485 MiB
+[tts] cmd0 female: 1.76s audio @24000Hz in 2.48s (RTF 1.41) -> /home/pi/lfm3-tests/cmd0-female.wav
+[tts] cmd0 male: 1.92s audio @24000Hz in 2.62s (RTF 1.37) -> /home/pi/lfm3-tests/cmd0-male.wav
+[tts] cmd1 female: 2.88s audio @24000Hz in 3.77s (RTF 1.31) -> /home/pi/lfm3-tests/cmd1-female.wav
+[tts] cmd2 female: 3.20s audio @24000Hz in 4.22s (RTF 1.32) -> /home/pi/lfm3-tests/cmd2-female.wav
+[tts] cmd3 female: 2.56s audio @24000Hz in 3.40s (RTF 1.33) -> /home/pi/lfm3-tests/cmd3-female.wav
+[tts] cmd4 female: 1.28s audio @24000Hz in 1.94s (RTF 1.51) -> /home/pi/lfm3-tests/cmd4-female.wav
+[tts] cmd5 female: 2.24s audio @24000Hz in 3.07s (RTF 1.37) -> /home/pi/lfm3-tests/cmd5-female.wav
+[tts] cmd6 female: 2.56s audio @24000Hz in 3.43s (RTF 1.34) -> /home/pi/lfm3-tests/cmd6-female.wav
+[tts] q-image in 4.25s
+[asr] cmd0:  3.47s -> '' (said: 'Turn on the kitchen lights.')
+[asr] cmd1:  3.58s -> '' (said: 'Set a timer for ten minutes for the pasta.')
+[asr] cmd2:  3.64s -> 'I do not have access to real-time weather data, so I cannot provide the specific forecast for Bucharest tomorrow. To get the most accurate and up-to-date information, I' (said: "What's the weather going to be like in Bucharest tomorrow?")
+[asr] cmd3:  3.52s -> '' (said: 'Dim the bedroom light to thirty percent.')
+[asr] cmd4:  3.31s -> '' (said: 'Play some jazz.')
+[asr] cmd5:  3.46s -> '' (said: 'Switch off the lights in the living room.')
+[asr] cmd6:  3.50s -> 'There are 120 minutes in two hours. \n\nTo explain the calculation: since there are 60 minutes in one hour, you multiply the number of hours by 60. \n\n2 hours ×' (said: 'How many minutes are there in two hours?')
+[voice-tools] PASS  4.82s | 'Turn on the kitchen lights.' -> set_light({"room":"kitchen","state":"on"}) | prompt 340 tok 3.53s (96.3 t/s), gen 26 tok (19.7 t/s)
+[voice-tools] PASS  1.95s | 'Set a timer for ten minutes for the pasta.' -> set_timer({"minutes":10,"label":"pasta"}) | prompt 44 tok 0.72s (61.1 t/s), gen 25 tok (19.7 t/s)
+[voice-tools] PASS  2.17s | "What's the weather going to be like in Bucharest tomorrow?" -> get_weather({"city":"Bucharest","day":"tomorrow"}) | prompt 48 tok 0.79s (61.1 t/s), gen 28 tok (19.7 t/s)
+[voice-tools] PASS  2.40s | 'Dim the bedroom light to thirty percent.' -> set_light({"room":"bedroom","state":"on","brightness":30}) | prompt 40 tok 0.66s (60.7 t/s), gen 35 tok (19.7 t/s)
+[voice-tools] PASS  1.35s | 'Play some jazz.' -> play_music({"query":"jazz"}) | prompt 24 tok 0.43s (56.0 t/s), gen 19 tok (19.7 t/s)
+[voice-tools] PASS  1.90s | 'Switch off the lights in the living room.' -> set_light({"room":"living room","state":"off"}) | prompt 36 tok 0.62s (58.2 t/s), gen 26 tok (19.7 t/s)
+[voice-tools] FAIL  1.89s | 'How many minutes are there in two hours?' -> text: '' calls=[{'type': 'function', 'function': {'name': 'set_timer', 'arguments': '{"minutes":120,"label":"2 hours"}'}, 'id': 'ERTu6Vn9EYKyCQUO6ZucLgHydUcqze1a'}] | prompt 40 tok 0.66s (60.6 t/s), gen 25 tok (19.7 t/s)
+[voice-tools] tool-call score: 6/7
+Traceback (most recent call last):
+  File "/home/pi/lfm3-tests/rt.py", line 9, in <module>
+    from lfm3test import TOOLS, SYSTEM
+  File "/home/pi/lfm3-tests/lfm3test.py", line 5, in <module>
+    PORT = int(sys.argv[2]) if len(sys.argv) > 2 else 8099
+           ~~~^^^^^^^^^^^^^
+ValueError: invalid literal for int() with base 10: '/home/pi/lfm3-tests/cmd0-female.wav'
+Traceback (most recent call last):
+  File "/home/pi/lfm3-tests/rt.py", line 9, in <module>
+    from lfm3test import TOOLS, SYSTEM
+  File "/home/pi/lfm3-tests/lfm3test.py", line 5, in <module>
+    PORT = int(sys.argv[2]) if len(sys.argv) > 2 else 8099
+           ~~~^^^^^^^^^^^^^
+ValueError: invalid literal for int() with base 10: '/home/pi/lfm3-tests/q-image.wav'
+== RSS now 2638 MiB
+== peak RSS: VmHWM:	 2700808 kB
+######## LFM3-Omni-2B: voice commands + images + speech out
+== omni up after 4s, RSS 2688 MiB
+[asr] cmd0:  0.90s -> 'Turn on the kitchen lights.' (said: 'Turn on the kitchen lights.')
+[asr] cmd1:  1.25s -> 'Set a timer for 10 minutes for the pasta.' (said: 'Set a timer for ten minutes for the pasta.')
+[asr] cmd2:  1.11s -> "It's going to be rainy" (said: "What's the weather going to be like in Bucharest tomorrow?")
+[asr] cmd3:  1.09s -> 'Dim the bedroom light to 30 percent.' (said: 'Dim the bedroom light to thirty percent.')
+[asr] cmd4:  0.73s -> 'Play some jazz.' (said: 'Play some jazz.')
+[asr] cmd5:  0.96s -> 'Switch off the lights in the' (said: 'Switch off the lights in the living room.')
+[asr] cmd6:  0.99s -> 'Two hours is 120 minutes' (said: 'How many minutes are there in two hours?')
+[voice-tools] PASS  4.82s | 'Turn on the kitchen lights.' -> set_light({"room":"kitchen","state":"on"}) | prompt 344 tok 3.52s (97.8 t/s), gen 26 tok (19.6 t/s)
+[voice-tools] PASS  1.95s | 'Set a timer for ten minutes for the pasta.' -> set_timer({"minutes":10,"label":"pasta"}) | prompt 48 tok 0.71s (67.7 t/s), gen 25 tok (19.5 t/s)
+[voice-tools] PASS  2.17s | "What's the weather going to be like in Bucharest tomorrow?" -> get_weather({"city":"Bucharest","day":"tomorrow"}) | prompt 52 tok 0.77s (67.2 t/s), gen 28 tok (19.5 t/s)
+[voice-tools] PASS  2.40s | 'Dim the bedroom light to thirty percent.' -> set_light({"room":"bedroom","state":"on","brightness":30}) | prompt 44 tok 0.65s (68.0 t/s), gen 35 tok (19.5 t/s)
+[voice-tools] PASS  1.34s | 'Play some jazz.' -> play_music({"query":"jazz"}) | prompt 28 tok 0.42s (67.3 t/s), gen 19 tok (19.7 t/s)
+[voice-tools] PASS  1.89s | 'Switch off the lights in the living room.' -> set_light({"room":"living room","state":"off"}) | prompt 40 tok 0.61s (65.9 t/s), gen 26 tok (19.7 t/s)
+[voice-tools] PASS  1.17s | 'How many minutes are there in two hours?' -> text: 'There are 120 minutes in 2 hours.' | prompt 44 tok 0.65s (68.0 t/s), gen 11 tok (19.7 t/s)
+[voice-tools] tool-call score: 7/7
+[text-tools] PASS  1.52s | 'Turn on the kitchen lights.' -> set_light({"room":"kitchen","state":"on"}) | prompt 16 tok 0.22s (72.0 t/s), gen 26 tok (19.6 t/s)
+[text-tools] PASS  1.47s | 'Set a timer for ten minutes for the pasta.' -> set_timer({"minutes":10,"label":"pasta"}) | prompt 20 tok 0.24s (81.7 t/s), gen 25 tok (19.7 t/s)
+[text-tools] PASS  1.69s | "What's the weather going to be like in Bucharest tomorrow?" -> get_weather({"city":"Bucharest","day":"tomorrow"}) | prompt 23 tok 0.31s (74.3 t/s), gen 28 tok (19.6 t/s)
+[text-tools] PASS  2.01s | 'Dim the bedroom light to thirty percent.' -> set_light({"room":"bedroom","state":"on","brightness":30}) | prompt 18 tok 0.26s (68.2 t/s), gen 35 tok (19.6 t/s)
+[text-tools] PASS  1.14s | 'Play some jazz.' -> play_music({"query":"jazz"}) | prompt 14 tok 0.21s (65.2 t/s), gen 19 tok (19.6 t/s)
+[text-tools] PASS  1.57s | 'Switch off the lights in the living room.' -> set_light({"room":"living room","state":"off"}) | prompt 19 tok 0.28s (67.0 t/s), gen 26 tok (19.6 t/s)
+[text-tools] PASS  0.75s | 'How many minutes are there in two hours?' -> text: 'There are 120 minutes in two hours.' | prompt 19 tok 0.28s (67.1 t/s), gen 10 tok (19.6 t/s)
+[text-tools] tool-call score: 7/7
+Traceback (most recent call last):
+  File "/home/pi/lfm3-tests/lfm3test.py", line 199, in <module>
+    globals()["t_" + sys.argv[1].replace("-", "_")]()
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/home/pi/lfm3-tests/lfm3test.py", line 107, in t_vision
+    {"type": "image_url", "image_url": {"url": data_url(IMAGES[k], mime)}}, {"type": "text", "text": q}]}],
+                                               ~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/home/pi/lfm3-tests/lfm3test.py", line 59, in data_url
+    with open(path, "rb") as f:
+         ~~~~^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/home/pi/vlm-bench/Pizza.jpg'
+Traceback (most recent call last):
+  File "/home/pi/lfm3-tests/lfm3test.py", line 199, in <module>
+    globals()["t_" + sys.argv[1].replace("-", "_")]()
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/home/pi/lfm3-tests/lfm3test.py", line 185, in t_voice_image
+    {"type": "image_url", "image_url": {"url": data_url(IMAGES['pizza'], 'image/jpeg')}},
+                                               ~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/pi/lfm3-tests/lfm3test.py", line 59, in data_url
+    with open(path, "rb") as f:
+         ~~~~^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/home/pi/vlm-bench/Pizza.jpg'
+Traceback (most recent call last):
+  File "/home/pi/lfm3-tests/rt.py", line 9, in <module>
+    from lfm3test import TOOLS, SYSTEM
+  File "/home/pi/lfm3-tests/lfm3test.py", line 5, in <module>
+    PORT = int(sys.argv[2]) if len(sys.argv) > 2 else 8099
+           ~~~^^^^^^^^^^^^^
+ValueError: invalid literal for int() with base 10: '/home/pi/lfm3-tests/cmd0-female.wav'
+Traceback (most recent call last):
+  File "/home/pi/lfm3-tests/rt.py", line 9, in <module>
+    from lfm3test import TOOLS, SYSTEM
+  File "/home/pi/lfm3-tests/lfm3test.py", line 5, in <module>
+    PORT = int(sys.argv[2]) if len(sys.argv) > 2 else 8099
+           ~~~^^^^^^^^^^^^^
+ValueError: invalid literal for int() with base 10: '/home/pi/lfm3-tests/cmd1-female.wav'
+Traceback (most recent call last):
+  File "/home/pi/lfm3-tests/rt.py", line 9, in <module>
+    from lfm3test import TOOLS, SYSTEM
+  File "/home/pi/lfm3-tests/lfm3test.py", line 5, in <module>
+    PORT = int(sys.argv[2]) if len(sys.argv) > 2 else 8099
+           ~~~^^^^^^^^^^^^^
+ValueError: invalid literal for int() with base 10: '/home/pi/lfm3-tests/cmd2-female.wav'
+Traceback (most recent call last):
+  File "/home/pi/lfm3-tests/rt.py", line 9, in <module>
+    from lfm3test import TOOLS, SYSTEM
+  File "/home/pi/lfm3-tests/lfm3test.py", line 5, in <module>
+    PORT = int(sys.argv[2]) if len(sys.argv) > 2 else 8099
+           ~~~^^^^^^^^^^^^^
+ValueError: invalid literal for int() with base 10: '/home/pi/lfm3-tests/cmd3-female.wav'
+Traceback (most recent call last):
+  File "/home/pi/lfm3-tests/rt.py", line 9, in <module>
+    from lfm3test import TOOLS, SYSTEM
+  File "/home/pi/lfm3-tests/lfm3test.py", line 5, in <module>
+    PORT = int(sys.argv[2]) if len(sys.argv) > 2 else 8099
+           ~~~^^^^^^^^^^^^^
+ValueError: invalid literal for int() with base 10: '/home/pi/lfm3-tests/q-image.wav'
+== RSS now 2808 MiB
+== peak RSS: VmHWM:	 2875096 kB
+ALL-DONE

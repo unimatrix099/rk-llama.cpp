@@ -1,0 +1,420 @@
+[
+ {
+  "label": "gemma-cpu",
+  "kind": "ocr",
+  "file": "ocr0.png",
+  "ok": true,
+  "wall_s": 8.66,
+  "prompt_n": 129,
+  "prompt_ms": 7719.59,
+  "gen_n": 7,
+  "answer": "XDA-859",
+  "expected": [
+   "xda-859"
+  ]
+ },
+ {
+  "label": "gemma-cpu",
+  "kind": "ocr",
+  "file": "ocr1.png",
+  "ok": true,
+  "wall_s": 8.48,
+  "prompt_n": 129,
+  "prompt_ms": 7709.319,
+  "gen_n": 6,
+  "answer": "EDY-858",
+  "expected": [
+   "edy-858"
+  ]
+ },
+ {
+  "label": "gemma-cpu",
+  "kind": "ocr",
+  "file": "ocr2.png",
+  "ok": true,
+  "wall_s": 8.64,
+  "prompt_n": 129,
+  "prompt_ms": 7708.858,
+  "gen_n": 7,
+  "answer": "PBA-195",
+  "expected": [
+   "pba-195"
+  ]
+ },
+ {
+  "label": "gemma-cpu",
+  "kind": "ocr",
+  "file": "ocr3.png",
+  "ok": true,
+  "wall_s": 8.64,
+  "prompt_n": 129,
+  "prompt_ms": 7709.241,
+  "gen_n": 7,
+  "answer": "WAU-303",
+  "expected": [
+   "wau-303"
+  ]
+ },
+ {
+  "label": "gemma-cpu",
+  "kind": "ocr",
+  "file": "ocr4.png",
+  "ok": true,
+  "wall_s": 8.63,
+  "prompt_n": 129,
+  "prompt_ms": 7705.265,
+  "gen_n": 7,
+  "answer": "UPH-559",
+  "expected": [
+   "uph-559"
+  ]
+ },
+ {
+  "label": "gemma-cpu",
+  "kind": "ocr",
+  "file": "ocr5.png",
+  "ok": true,
+  "wall_s": 8.63,
+  "prompt_n": 129,
+  "prompt_ms": 7704.928,
+  "gen_n": 7,
+  "answer": "FZP-448",
+  "expected": [
+   "fzp-448"
+  ]
+ },
+ {
+  "label": "gemma-cpu",
+  "kind": "ocr",
+  "file": "price0.png",
+  "ok": true,
+  "wall_s": 8.48,
+  "prompt_n": 132,
+  "prompt_ms": 7849.008,
+  "gen_n": 5,
+  "answer": "3.40",
+  "expected": [
+   "3.40",
+   "3,40"
+  ]
+ },
+ {
+  "label": "gemma-cpu",
+  "kind": "ocr",
+  "file": "price1.png",
+  "ok": true,
+  "wall_s": 8.47,
+  "prompt_n": 132,
+  "prompt_ms": 7847.182,
+  "gen_n": 5,
+  "answer": "2.75",
+  "expected": [
+   "2.75",
+   "2,75"
+  ]
+ },
+ {
+  "label": "gemma-cpu",
+  "kind": "ocr",
+  "file": "price2.png",
+  "ok": true,
+  "wall_s": 8.62,
+  "prompt_n": 132,
+  "prompt_ms": 7849.533,
+  "gen_n": 6,
+  "answer": "11.90",
+  "expected": [
+   "11.90",
+   "11,90"
+  ]
+ },
+ {
+  "label": "gemma-cpu",
+  "kind": "count",
+  "file": "count0.png",
+  "ok": true,
+  "wall_s": 9.96,
+  "prompt_n": 155,
+  "prompt_ms": 9789.315,
+  "gen_n": 2,
+  "answer": "2",
+  "expected": [
+   "2",
+   "two"
+  ]
+ },
+ {
+  "label": "gemma-cpu",
+  "kind": "count",
+  "file": "count1.png",
+  "ok": false,
+  "wall_s": 9.95,
+  "prompt_n": 155,
+  "prompt_ms": 9785.711,
+  "gen_n": 2,
+  "answer": "5",
+  "expected": [
+   "3",
+   "three"
+  ]
+ },
+ {
+  "label": "gemma-cpu",
+  "kind": "count",
+  "file": "count2.png",
+  "ok": false,
+  "wall_s": 9.95,
+  "prompt_n": 155,
+  "prompt_ms": 9783.159,
+  "gen_n": 2,
+  "answer": "5",
+  "expected": [
+   "4",
+   "four"
+  ]
+ },
+ {
+  "label": "gemma-cpu",
+  "kind": "count",
+  "file": "count3.png",
+  "ok": false,
+  "wall_s": 9.95,
+  "prompt_n": 155,
+  "prompt_ms": 9783.518,
+  "gen_n": 2,
+  "answer": "7",
+  "expected": [
+   "5",
+   "five"
+  ]
+ },
+ {
+  "label": "gemma-cpu",
+  "kind": "count",
+  "file": "count4.png",
+  "ok": false,
+  "wall_s": 9.95,
+  "prompt_n": 155,
+  "prompt_ms": 9785.741,
+  "gen_n": 2,
+  "answer": "7",
+  "expected": [
+   "6",
+   "six"
+  ]
+ },
+ {
+  "label": "gemma-cpu",
+  "kind": "count",
+  "file": "count5.png",
+  "ok": false,
+  "wall_s": 9.95,
+  "prompt_n": 155,
+  "prompt_ms": 9785.927,
+  "gen_n": 2,
+  "answer": "9",
+  "expected": [
+   "7",
+   "seven"
+  ]
+ },
+ {
+  "label": "gemma-cpu",
+  "kind": "color",
+  "file": "color0.png",
+  "ok": true,
+  "wall_s": 7.58,
+  "prompt_n": 122,
+  "prompt_ms": 7415.471,
+  "gen_n": 2,
+  "answer": "Red",
+  "expected": [
+   "red"
+  ]
+ },
+ {
+  "label": "gemma-cpu",
+  "kind": "color",
+  "file": "color1.png",
+  "ok": true,
+  "wall_s": 7.58,
+  "prompt_n": 122,
+  "prompt_ms": 7414.048,
+  "gen_n": 2,
+  "answer": "Green",
+  "expected": [
+   "green"
+  ]
+ },
+ {
+  "label": "gemma-cpu",
+  "kind": "color",
+  "file": "color2.png",
+  "ok": true,
+  "wall_s": 7.58,
+  "prompt_n": 122,
+  "prompt_ms": 7414.648,
+  "gen_n": 2,
+  "answer": "Blue",
+  "expected": [
+   "blue"
+  ]
+ },
+ {
+  "label": "gemma-cpu",
+  "kind": "color",
+  "file": "color3.png",
+  "ok": true,
+  "wall_s": 7.58,
+  "prompt_n": 122,
+  "prompt_ms": 7413.61,
+  "gen_n": 2,
+  "answer": "Yellow",
+  "expected": [
+   "yellow"
+  ]
+ },
+ {
+  "label": "gemma-cpu",
+  "kind": "chart",
+  "file": "chart0.png",
+  "ok": true,
+  "wall_s": 9.96,
+  "prompt_n": 153,
+  "prompt_ms": 9791.968,
+  "gen_n": 2,
+  "answer": "D",
+  "expected": [
+   "d"
+  ]
+ },
+ {
+  "label": "gemma-cpu",
+  "kind": "chart",
+  "file": "chart1.png",
+  "ok": true,
+  "wall_s": 10.11,
+  "prompt_n": 155,
+  "prompt_ms": 9785.602,
+  "gen_n": 3,
+  "answer": "43",
+  "expected": [
+   "43"
+  ]
+ },
+ {
+  "label": "gemma-cpu",
+  "kind": "chart",
+  "file": "chart2.png",
+  "ok": true,
+  "wall_s": 9.96,
+  "prompt_n": 153,
+  "prompt_ms": 9790.484,
+  "gen_n": 2,
+  "answer": "B",
+  "expected": [
+   "b"
+  ]
+ },
+ {
+  "label": "gemma-cpu",
+  "kind": "chart",
+  "file": "chart3.png",
+  "ok": true,
+  "wall_s": 10.1,
+  "prompt_n": 155,
+  "prompt_ms": 9783.966,
+  "gen_n": 3,
+  "answer": "66",
+  "expected": [
+   "66"
+  ]
+ },
+ {
+  "label": "gemma-cpu",
+  "kind": "photo",
+  "file": "Pizza.jpg",
+  "ok": true,
+  "wall_s": 24.16,
+  "prompt_n": 316,
+  "prompt_ms": 23761.461,
+  "gen_n": 3,
+  "answer": "Pizza.",
+  "expected": [
+   "pizza"
+  ]
+ },
+ {
+  "label": "gemma-cpu",
+  "kind": "photo",
+  "file": "ChineseWall.jpg",
+  "ok": true,
+  "wall_s": 18.44,
+  "prompt_n": 251,
+  "prompt_ms": 17773.7,
+  "gen_n": 5,
+  "answer": "Great Wall of China",
+  "expected": [
+   "great wall"
+  ]
+ },
+ {
+  "label": "gemma-cpu",
+  "kind": "photo",
+  "file": "Moon.jpg",
+  "ok": true,
+  "wall_s": 26.85,
+  "prompt_n": 302,
+  "prompt_ms": 21970.335,
+  "gen_n": 32,
+  "answer": "The main subject is an astronaut in a spacesuit holding a green bottle of beer, situated on the surface of the moon with Earth visible in the background.",
+  "expected": [
+   "astronaut"
+  ]
+ },
+ {
+  "label": "gemma-cpu",
+  "kind": "photo",
+  "file": "Titanic.jpg",
+  "ok": true,
+  "wall_s": 33.77,
+  "prompt_n": 373,
+  "prompt_ms": 29323.106,
+  "gen_n": 29,
+  "answer": "Two people, a man and a woman, are standing on what appears to be a ship against the backdrop of a sunset over the ocean.",
+  "expected": [
+   "ship",
+   "titanic",
+   "boat",
+   "liner"
+  ]
+ },
+ {
+  "label": "gemma-cpu",
+  "kind": "photo",
+  "file": "Singapore.jpg",
+  "ok": true,
+  "wall_s": 13.0,
+  "prompt_n": 192,
+  "prompt_ms": 12807.012,
+  "gen_n": 2,
+  "answer": "Singapore",
+  "expected": [
+   "singapore"
+  ]
+ },
+ {
+  "label": "gemma-cpu",
+  "kind": "photo",
+  "file": "test-1.jpeg",
+  "ok": true,
+  "wall_s": 10.98,
+  "prompt_n": 157,
+  "prompt_ms": 9878.181,
+  "gen_n": 8,
+  "answer": "Apollo 11 Moon landing.",
+  "expected": [
+   "moon"
+  ]
+ }
+]

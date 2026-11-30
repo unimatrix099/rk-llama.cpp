@@ -1,0 +1,420 @@
+[
+ {
+  "label": "vl-256",
+  "kind": "ocr",
+  "file": "ocr0.png",
+  "ok": true,
+  "wall_s": 6.07,
+  "prompt_n": 247,
+  "prompt_ms": 5842.668,
+  "gen_n": 5,
+  "answer": "XDA-859",
+  "expected": [
+   "xda-859"
+  ]
+ },
+ {
+  "label": "vl-256",
+  "kind": "ocr",
+  "file": "ocr1.png",
+  "ok": true,
+  "wall_s": 6.05,
+  "prompt_n": 247,
+  "prompt_ms": 5832.8,
+  "gen_n": 5,
+  "answer": "EDY-858",
+  "expected": [
+   "edy-858"
+  ]
+ },
+ {
+  "label": "vl-256",
+  "kind": "ocr",
+  "file": "ocr2.png",
+  "ok": true,
+  "wall_s": 6.05,
+  "prompt_n": 247,
+  "prompt_ms": 5833.735,
+  "gen_n": 5,
+  "answer": "PBA-195",
+  "expected": [
+   "pba-195"
+  ]
+ },
+ {
+  "label": "vl-256",
+  "kind": "ocr",
+  "file": "ocr3.png",
+  "ok": true,
+  "wall_s": 6.05,
+  "prompt_n": 247,
+  "prompt_ms": 5832.028,
+  "gen_n": 5,
+  "answer": "WAU-303",
+  "expected": [
+   "wau-303"
+  ]
+ },
+ {
+  "label": "vl-256",
+  "kind": "ocr",
+  "file": "ocr4.png",
+  "ok": true,
+  "wall_s": 6.05,
+  "prompt_n": 247,
+  "prompt_ms": 5831.249,
+  "gen_n": 5,
+  "answer": "UPH-559",
+  "expected": [
+   "uph-559"
+  ]
+ },
+ {
+  "label": "vl-256",
+  "kind": "ocr",
+  "file": "ocr5.png",
+  "ok": true,
+  "wall_s": 6.1,
+  "prompt_n": 247,
+  "prompt_ms": 5830.747,
+  "gen_n": 6,
+  "answer": "FZP-448",
+  "expected": [
+   "fzp-448"
+  ]
+ },
+ {
+  "label": "vl-256",
+  "kind": "ocr",
+  "file": "price0.png",
+  "ok": true,
+  "wall_s": 6.52,
+  "prompt_n": 270,
+  "prompt_ms": 6358.879,
+  "gen_n": 4,
+  "answer": "3.40",
+  "expected": [
+   "3.40",
+   "3,40"
+  ]
+ },
+ {
+  "label": "vl-256",
+  "kind": "ocr",
+  "file": "price1.png",
+  "ok": true,
+  "wall_s": 6.52,
+  "prompt_n": 270,
+  "prompt_ms": 6357.783,
+  "gen_n": 4,
+  "answer": "2.75",
+  "expected": [
+   "2.75",
+   "2,75"
+  ]
+ },
+ {
+  "label": "vl-256",
+  "kind": "ocr",
+  "file": "price2.png",
+  "ok": true,
+  "wall_s": 6.52,
+  "prompt_n": 270,
+  "prompt_ms": 6356.442,
+  "gen_n": 4,
+  "answer": "11.90",
+  "expected": [
+   "11.90",
+   "11,90"
+  ]
+ },
+ {
+  "label": "vl-256",
+  "kind": "count",
+  "file": "count0.png",
+  "ok": true,
+  "wall_s": 6.29,
+  "prompt_n": 261,
+  "prompt_ms": 6224.377,
+  "gen_n": 2,
+  "answer": "2",
+  "expected": [
+   "2",
+   "two"
+  ]
+ },
+ {
+  "label": "vl-256",
+  "kind": "count",
+  "file": "count1.png",
+  "ok": true,
+  "wall_s": 6.29,
+  "prompt_n": 261,
+  "prompt_ms": 6224.577,
+  "gen_n": 2,
+  "answer": "3",
+  "expected": [
+   "3",
+   "three"
+  ]
+ },
+ {
+  "label": "vl-256",
+  "kind": "count",
+  "file": "count2.png",
+  "ok": true,
+  "wall_s": 6.29,
+  "prompt_n": 261,
+  "prompt_ms": 6223.235,
+  "gen_n": 2,
+  "answer": "4",
+  "expected": [
+   "4",
+   "four"
+  ]
+ },
+ {
+  "label": "vl-256",
+  "kind": "count",
+  "file": "count3.png",
+  "ok": false,
+  "wall_s": 6.29,
+  "prompt_n": 261,
+  "prompt_ms": 6225.69,
+  "gen_n": 2,
+  "answer": "6",
+  "expected": [
+   "5",
+   "five"
+  ]
+ },
+ {
+  "label": "vl-256",
+  "kind": "count",
+  "file": "count4.png",
+  "ok": true,
+  "wall_s": 6.29,
+  "prompt_n": 261,
+  "prompt_ms": 6226.719,
+  "gen_n": 2,
+  "answer": "6",
+  "expected": [
+   "6",
+   "six"
+  ]
+ },
+ {
+  "label": "vl-256",
+  "kind": "count",
+  "file": "count5.png",
+  "ok": true,
+  "wall_s": 6.29,
+  "prompt_n": 261,
+  "prompt_ms": 6227.179,
+  "gen_n": 2,
+  "answer": "7",
+  "expected": [
+   "7",
+   "seven"
+  ]
+ },
+ {
+  "label": "vl-256",
+  "kind": "color",
+  "file": "color0.png",
+  "ok": true,
+  "wall_s": 6.05,
+  "prompt_n": 249,
+  "prompt_ms": 5987.646,
+  "gen_n": 2,
+  "answer": "Red",
+  "expected": [
+   "red"
+  ]
+ },
+ {
+  "label": "vl-256",
+  "kind": "color",
+  "file": "color1.png",
+  "ok": true,
+  "wall_s": 6.05,
+  "prompt_n": 249,
+  "prompt_ms": 5989.693,
+  "gen_n": 2,
+  "answer": "Green",
+  "expected": [
+   "green"
+  ]
+ },
+ {
+  "label": "vl-256",
+  "kind": "color",
+  "file": "color2.png",
+  "ok": true,
+  "wall_s": 6.05,
+  "prompt_n": 249,
+  "prompt_ms": 5988.749,
+  "gen_n": 2,
+  "answer": "Blue",
+  "expected": [
+   "blue"
+  ]
+ },
+ {
+  "label": "vl-256",
+  "kind": "color",
+  "file": "color3.png",
+  "ok": true,
+  "wall_s": 6.1,
+  "prompt_n": 249,
+  "prompt_ms": 5987.109,
+  "gen_n": 3,
+  "answer": "Yellow",
+  "expected": [
+   "yellow"
+  ]
+ },
+ {
+  "label": "vl-256",
+  "kind": "chart",
+  "file": "chart0.png",
+  "ok": true,
+  "wall_s": 6.27,
+  "prompt_n": 260,
+  "prompt_ms": 6205.646,
+  "gen_n": 2,
+  "answer": "D",
+  "expected": [
+   "d"
+  ]
+ },
+ {
+  "label": "vl-256",
+  "kind": "chart",
+  "file": "chart1.png",
+  "ok": true,
+  "wall_s": 6.29,
+  "prompt_n": 261,
+  "prompt_ms": 6225.672,
+  "gen_n": 2,
+  "answer": "43",
+  "expected": [
+   "43"
+  ]
+ },
+ {
+  "label": "vl-256",
+  "kind": "chart",
+  "file": "chart2.png",
+  "ok": true,
+  "wall_s": 6.27,
+  "prompt_n": 260,
+  "prompt_ms": 6205.172,
+  "gen_n": 2,
+  "answer": "B",
+  "expected": [
+   "b"
+  ]
+ },
+ {
+  "label": "vl-256",
+  "kind": "chart",
+  "file": "chart3.png",
+  "ok": true,
+  "wall_s": 6.29,
+  "prompt_n": 261,
+  "prompt_ms": 6225.666,
+  "gen_n": 2,
+  "answer": "66",
+  "expected": [
+   "66"
+  ]
+ },
+ {
+  "label": "vl-256",
+  "kind": "photo",
+  "file": "Pizza.jpg",
+  "ok": true,
+  "wall_s": 6.8,
+  "prompt_n": 271,
+  "prompt_ms": 6575.15,
+  "gen_n": 4,
+  "answer": "Pizza.",
+  "expected": [
+   "pizza"
+  ]
+ },
+ {
+  "label": "vl-256",
+  "kind": "photo",
+  "file": "ChineseWall.jpg",
+  "ok": true,
+  "wall_s": 6.52,
+  "prompt_n": 265,
+  "prompt_ms": 6282.399,
+  "gen_n": 5,
+  "answer": "Great wall of china",
+  "expected": [
+   "great wall"
+  ]
+ },
+ {
+  "label": "vl-256",
+  "kind": "photo",
+  "file": "Moon.jpg",
+  "ok": true,
+  "wall_s": 7.66,
+  "prompt_n": 271,
+  "prompt_ms": 6376.924,
+  "gen_n": 25,
+  "answer": "The main subject is an astronaut relaxing on a moon-like surface, located in outer space with Earth visible in the background.",
+  "expected": [
+   "astronaut"
+  ]
+ },
+ {
+  "label": "vl-256",
+  "kind": "photo",
+  "file": "Titanic.jpg",
+  "ok": true,
+  "wall_s": 8.01,
+  "prompt_n": 277,
+  "prompt_ms": 6641.267,
+  "gen_n": 27,
+  "answer": "A man and woman, both with arms outstretched, standing on a ship's rail as the sun sets in the background.",
+  "expected": [
+   "ship",
+   "titanic",
+   "boat",
+   "liner"
+  ]
+ },
+ {
+  "label": "vl-256",
+  "kind": "photo",
+  "file": "Singapore.jpg",
+  "ok": true,
+  "wall_s": 6.75,
+  "prompt_n": 276,
+  "prompt_ms": 6674.837,
+  "gen_n": 2,
+  "answer": "Singapore",
+  "expected": [
+   "singapore"
+  ]
+ },
+ {
+  "label": "vl-256",
+  "kind": "photo",
+  "file": "test-1.jpeg",
+  "ok": true,
+  "wall_s": 6.41,
+  "prompt_n": 263,
+  "prompt_ms": 6228.85,
+  "gen_n": 4,
+  "answer": "Moon landing",
+  "expected": [
+   "moon"
+  ]
+ }
+]

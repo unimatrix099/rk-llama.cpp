@@ -1,0 +1,152 @@
+[
+ {
+  "n": 1000,
+  "task": "needle",
+  "prompt_n": 824,
+  "prompt_tps": 100.80831384760009,
+  "gen_n": 6,
+  "gen_tps": 18.596209348686365,
+  "wall_s": 8.5,
+  "needle_ok": true,
+  "text": "ENWB-2186",
+  "mem_mib": {
+   "VmHWM": 2666,
+   "VmRSS": 2666
+  }
+ },
+ {
+  "n": 1000,
+  "task": "summary",
+  "prompt_n": 817,
+  "prompt_tps": 101.0026709457843,
+  "gen_n": 256,
+  "gen_tps": 18.441664855646962,
+  "wall_s": 21.9,
+  "needle_ok": null,
+  "text": "- In December 1943, the War Office expanded a squadron into a regiment equipped with light tanks and reconnaissance vehicles (scout cars), redesignating it as the **6th Airborne Armoured Reconnaissance Regiment** on 1\u202fApril\u202f1944.  \n- The regiment comprised a Headquarters Squadron, Light Tank Squadron (\u201cA\u201d Squadron), and a Reconnaissance Squadron; two Tetrarchs (Mark\u202f1 CS variation) were attached to HQ, while \u201cA\u201d Squadron held most of them\u2014about nineteen split among six troops, including two CS\u2011variation tanks fitted with Littlejohn adaptors.  \n- On 24\u202fMay\u202f1944 the regiment moved: \u201cA\u201d Squadron went to Tarrant Rushton airfield; the rest went to RAF Brize Norton; later they were transported for the Normandy airborne landings.  \n- The operation began on the night of 5\u202fJune, with the 6th Airborne Division protecting the eastern flank, securing bridges over the Caen Canal and River Dives, and destroying a coastal artillery battery. To land all three brigades simultaneously, Gale initially planned to land Brigade\u202f6 first; aerial photos showed gliders had been placed in the chosen zone, so",
+  "mem_mib": {
+   "VmHWM": 2666,
+   "VmRSS": 2666
+  }
+ },
+ {
+  "n": 4000,
+  "task": "needle",
+  "prompt_n": 3322,
+  "prompt_tps": 93.0141735736877,
+  "gen_n": 6,
+  "gen_tps": 13.774294411768757,
+  "wall_s": 36.1,
+  "needle_ok": true,
+  "text": "DMUB-9313",
+  "mem_mib": {
+   "VmHWM": 2690,
+   "VmRSS": 2690
+  }
+ },
+ {
+  "n": 4000,
+  "task": "summary",
+  "prompt_n": 3315,
+  "prompt_tps": 92.99211426871001,
+  "gen_n": 187,
+  "gen_tps": 13.668387144279308,
+  "wall_s": 49.3,
+  "needle_ok": null,
+  "text": "- Temple Beth Israel synagogue was built on a vacant plot purchased in 2003, costing $6 million and featuring energy-efficient design with specific orientation toward Jerusalem.\n- The new facility at 1175 East 29th Avenue opened in 2008, housing the synagogue, educational programs, and community services; it included classrooms, kitchen, banquet facilities, and was designed by Mel Solomon & Associates.\n- Construction began after renovating the old building due to space limitations during High Holidays; initial funding covered land purchase ($1.8M) and later $1.7M raised toward total costs.\n- The environmentally compliant building used recycled materials and stormwater management, achieving LEED certification.\n- In 2009, the congregation sold the old synagogue to Security First Child Development Center for $815K, which converted it into an educational center before being given back in 2011 for Eugene's Network Charter School.",
+  "mem_mib": {
+   "VmHWM": 2691,
+   "VmRSS": 2691
+  }
+ },
+ {
+  "n": 8000,
+  "task": "needle",
+  "prompt_n": 6516,
+  "prompt_tps": 84.44676991299482,
+  "gen_n": 6,
+  "gen_tps": 10.543429440207158,
+  "wall_s": 77.7,
+  "needle_ok": true,
+  "text": "BCPP-2144",
+  "mem_mib": {
+   "VmHWM": 2745,
+   "VmRSS": 2745
+  }
+ },
+ {
+  "n": 8000,
+  "task": "summary",
+  "prompt_n": 6509,
+  "prompt_tps": 84.47300950429722,
+  "gen_n": 256,
+  "gen_tps": 10.42249057387909,
+  "wall_s": 101.5,
+  "needle_ok": null,
+  "text": "- The 2003 Pacific typhoon season was slightly below average, with 31 tropical depressions turning into 21 named storms and 14 becoming typhoons; major impacts occurred in the Philippines, Japan, China, Korea, Indochina, and western Pacific islands.\n- Key storms included Typhoon Kujira (longest-lived at 1.5 days), Imbudo (caused 78 deaths and $383M damage), Maemi (costliest with $4B damage in South Korea), and Linfa (triggered extreme rainfall/flooding, killing 41).\n- Arjona's album \"Independiente\" debuted at #1 on Latin charts for a week; it charted on Billboard 200 (#65) and was certified platinum/gold globally. Critics praised its return to mainstream style after acoustic albums like \"Poquita Ropa.\"\n- The season saw forecasts by TSR, City University of Hong Kong, JMA, and JTWC, with accurate predictions for April/August; sea surface temps were above normal in the western equatorial Pacific.\n- \"Independiente\" was nominated for Latin Grammy Awards (Album of the Year, Best Singer Songwriter Album) and Lo Nuestro awards, but Arjona did not",
+  "mem_mib": {
+   "VmHWM": 2746,
+   "VmRSS": 2746
+  }
+ },
+ {
+  "n": 16000,
+  "task": "needle",
+  "prompt_n": 13005,
+  "prompt_tps": 71.11505002636179,
+  "gen_n": 6,
+  "gen_tps": 7.176453195889902,
+  "wall_s": 183.6,
+  "needle_ok": true,
+  "text": "CTPB-3028",
+  "mem_mib": {
+   "VmHWM": 2840,
+   "VmRSS": 2840
+  }
+ },
+ {
+  "n": 16000,
+  "task": "summary",
+  "prompt_n": 12998,
+  "prompt_tps": 71.11297934808066,
+  "gen_n": 256,
+  "gen_tps": 7.136042721780721,
+  "wall_s": 218.5,
+  "needle_ok": null,
+  "text": "- On May 19, JTWC upgraded a system to Tropical Storm 03W and PAGASA named it Tropical Depression Batibot; by May 20, advisories were discontinued after convection decreased.\n- On July 9, PAGASA classified a system as Tropical Depression Falcon off the west coast of the Philippines; JMA briefly issued advisories before dropping them later that day. Later in July, PAGASA issued advisories on Tropical Depression Ineng off Mindanao's east coast, causing ~P8 million PHP (~$145k USD) damage.\n- The monsoon trough spawned a tropical depression north of Luzon on August 18 as Lakay; PAGASA briefly classified it as a tropical storm on Aug. 19 and ended advisories the next day. It spread rainfall in China, reaching 82 mm in Xiamen and Fujuan.\n- On September 5, former Hurricane Jimena crossed the International Date Line into the basin but dissipated quickly due to exposed convection; later, PAGASA named a disturbance east of the Philippines as Tropical Depression Quiel on Sept. 15, which moved westward without intensifying and dissipated on Sept. 19, spawning Typhoon Choi.\n- In October, JTWC",
+  "mem_mib": {
+   "VmHWM": 2843,
+   "VmRSS": 2843
+  }
+ },
+ {
+  "n": 30000,
+  "task": "needle",
+  "prompt_n": 24939,
+  "prompt_tps": 55.27220543898847,
+  "gen_n": 6,
+  "gen_tps": 4.502423654653301,
+  "wall_s": 452.4,
+  "needle_ok": true,
+  "text": "WWUB-7499",
+  "mem_mib": {
+   "VmHWM": 3014,
+   "VmRSS": 3014
+  }
+ },
+ {
+  "n": 30000,
+  "task": "summary",
+  "prompt_n": 24932,
+  "prompt_tps": 55.2617547866644,
+  "gen_n": 196,
+  "gen_tps": 4.494271601416835,
+  "wall_s": 494.6,
+  "needle_ok": null,
+  "text": "- The Battle of D\u00fcrenstein (11 November 1805) was a significant engagement during the Napoleonic Wars where Russian and Austrian forces trapped French troops, leading to their defeat and resulting in heavy casualties on both sides.\n- Brock Lesnar is an American-Canadian professional wrestler, mixed martial artist, and former amateur wrestler and football player. He has held multiple world championships in wrestling and MMA, including WWE, UFC, and IWGP Heavyweight Championships.\n- Oxaziridine derivatives are intermediates in the industrial production of hydrazine and specialized reagents for organic chemistry reactions such as epoxidation, hydroxylation, and nitrogen transfer.\n- The text discusses various tropical cyclones (typhoons) from 2003 Pacific typhoon season, including their formation, intensification, tracks, impacts on different regions like Japan, Philippines, China, Taiwan, etc., causing floods, landslides, power outages, and deaths.",
+  "mem_mib": {
+   "VmHWM": 3018,
+   "VmRSS": 3018
+  }
+ }
+]

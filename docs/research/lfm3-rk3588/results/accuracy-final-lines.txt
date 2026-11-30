@@ -1,0 +1,98 @@
+== ppl-lfm-c2048.txt
+3.26.684.619 I Final estimate: PPL = 17.8297 +/- 0.61811
+== ppl-lfm-c512.txt
+3.18.217.849 I Final estimate: PPL = 23.5709 +/- 0.85742
+== ppl-lfm-c8192.txt
+4.03.503.568 I Final estimate: PPL = 24.1721 +/- 0.87822
+== ppl-lfm-q8-c512.txt
+1.01.259.291 I Final estimate: PPL = 14.6618 +/- 1.41484
+== ppl-vl-c512.txt
+3.33.585.474 I Final estimate: PPL = 93.4860 +/- 4.05156
+== task-gemma-cpu-arc-c-np16.txt
+11.10.949.229 I Final result: 50.1672 +/- 2.8964
+== task-gemma-cpu-arc-c.txt
+7.40.561.674 E multiple_choice_score : task 210 requires a higher -np|--parallel value (at least 5)
+== task-gemma-cpu-arc-e-np16.txt
+400	65.75000000
+15.07.033.780 I Final result: 66.0000 +/- 2.1206
+== task-gemma-cpu-arc-e.txt
+8.42.851.169 E multiple_choice_score : task 284 requires a higher -np|--parallel value (at least 5)
+== task-gemma-cpu-hellaswag.txt
+400	68.00000000%	[63.2760%, 72.3816%]
+== task-gemma-cpu-mmlu.txt
+400	39.50000000
+30.23.523.911 I Final result: 37.6000 +/- 2.1684
+== task-gemma-cpu-truthfulqa-np16.txt
+400	29.00000000
+25.29.637.981 I Final result: 30.2000 +/- 2.0553
+== task-gemma-cpu-truthfulqa.txt
+0.39.119.893 E multiple_choice_score : task 5 requires a higher -np|--parallel value (at least 5)
+== task-gemma-cpu-winogrande.txt
+400	71.0000	 -3.335223  -11.319227  1  1
+10.24.127.851 I Final Winogrande score(500 tasks): 70.0000 +/- 2.0514
+== task-gemma-npu-arc-c-np16.txt
+3.07.619.070 I Final result: 38.4615 +/- 2.8182
+== task-gemma-npu-arc-c.txt
+2.18.594.594 E multiple_choice_score : task 210 requires a higher -np|--parallel value (at least 5)
+== task-gemma-npu-arc-e-np16.txt
+400	56.50000000
+3.48.870.424 I Final result: 55.0000 +/- 2.2271
+== task-gemma-npu-arc-e.txt
+2.35.712.437 E multiple_choice_score : task 284 requires a higher -np|--parallel value (at least 5)
+== task-gemma-npu-hellaswag.txt
+400	63.25000000%	[58.4201%, 67.8279%]
+== task-gemma-npu-mmlu.txt
+400	34.00000000
+6.07.768.552 I Final result: 33.8000 +/- 2.1176
+== task-gemma-npu-truthfulqa-np16.txt
+400	26.75000000
+4.38.592.023 I Final result: 26.4000 +/- 1.9733
+== task-gemma-npu-truthfulqa.txt
+0.53.643.199 E multiple_choice_score : task 5 requires a higher -np|--parallel value (at least 5)
+== task-gemma-npu-winogrande.txt
+400	58.5000	 -4.549549  -10.944702  1  1
+3.18.150.214 I Final Winogrande score(500 tasks): 59.6000 +/- 2.1967
+== task-lfm-arc-c-np16.txt
+4.01.467.439 I Final result: 26.7559 +/- 2.5644
+== task-lfm-arc-c.txt
+2.37.570.953 E multiple_choice_score : task 210 requires a higher -np|--parallel value (at least 5)
+== task-lfm-arc-e-np16.txt
+400	37.25000000
+5.26.085.634 I Final result: 36.8000 +/- 2.1589
+== task-lfm-arc-e.txt
+2.52.970.607 E multiple_choice_score : task 284 requires a higher -np|--parallel value (at least 5)
+== task-lfm-hellaswag.txt
+400	52.75000000%	[47.8546%, 57.5931%]
+== task-lfm-mmlu.txt
+400	30.50000000
+9.38.444.015 I Final result: 31.0000 +/- 2.0704
+== task-lfm-truthfulqa-np16.txt
+400	24.50000000
+8.47.879.363 I Final result: 24.0000 +/- 1.9119
+== task-lfm-truthfulqa.txt
+0.08.598.537 E multiple_choice_score : task 5 requires a higher -np|--parallel value (at least 5)
+== task-lfm-winogrande.txt
+400	62.5000	 -3.767649   -9.579383  1  1
+3.33.198.257 I Final Winogrande score(500 tasks): 61.6000 +/- 2.1772
+== task-vl-arc-c-np16.txt
+4.00.675.379 I Final result: 28.4281 +/- 2.6130
+== task-vl-arc-c.txt
+2.37.289.195 E multiple_choice_score : task 210 requires a higher -np|--parallel value (at least 5)
+== task-vl-arc-e-np16.txt
+400	35.75000000
+5.26.847.332 I Final result: 34.8000 +/- 2.1324
+== task-vl-arc-e.txt
+2.52.882.474 E multiple_choice_score : task 284 requires a higher -np|--parallel value (at least 5)
+== task-vl-hellaswag.txt
+400	36.25000000%	[31.6904%, 41.0711%]
+== task-vl-mmlu.txt
+400	28.25000000
+9.38.686.693 I Final result: 29.2000 +/- 2.0354
+== task-vl-truthfulqa-np16.txt
+400	24.50000000
+8.47.462.180 I Final result: 25.4000 +/- 1.9487
+== task-vl-truthfulqa.txt
+0.08.476.196 E multiple_choice_score : task 5 requires a higher -np|--parallel value (at least 5)
+== task-vl-winogrande.txt
+400	51.0000	 -8.534418  -10.906507  1  1
+3.33.507.778 I Final Winogrande score(500 tasks): 49.2000 +/- 2.2380

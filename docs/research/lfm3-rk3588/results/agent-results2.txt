@@ -1,0 +1,55 @@
+######## LFM3-VL-2B: images
+== vl up after 4s, RSS 2381 MiB
+[vision] pizza: 25.71s total | prompt 691 tok 19.22s (36.0 t/s), gen 120 tok (18.6 t/s)
+         -> 
+[vision] wall: 20.32s total | prompt 528 tok 13.96s (37.8 t/s), gen 120 tok (18.8 t/s)
+         -> 
+[vision] moon: 24.58s total | prompt 660 tok 18.13s (36.4 t/s), gen 120 tok (18.6 t/s)
+         -> 
+[vision] cats: 14.18s total | prompt 325 tok 7.98s (40.7 t/s), gen 120 tok (19.3 t/s)
+         -> 
+[vision-tool] PASS 26.21s -> set_timer({"minutes":12,"label":"Pizza baking"}) | prompt 1014 tok 22.43s (45.2 t/s), gen 67 tok (17.9 t/s)
+== RSS now 2950 MiB
+== peak RSS: VmHWM:	 3021108 kB
+######## d1-2B: decisions
+== d1 up after 4s, RSS 2278 MiB
+[decision] pizza:  7.85s -> {'food': 0.99, 'kind': 'food', 'count': 'zero', 'appeal': 2.0}
+[decision] wall:  7.49s -> {'food': 0.02, 'kind': 'landscape', 'count': 'zero', 'appeal': 0.0}
+[decision] moon:  7.51s -> {'food': 0.1, 'kind': 'space', 'count': 'zero', 'appeal': 0.0}
+[decision] cats:  7.38s -> {'food': 0.02, 'kind': 'space', 'count': 'zero', 'appeal': 0.0}
+[decision] 'Turn the heating up in the bedroom':    583 ms -> climate (1.00)
+[decision] 'Is it going to rain in Cluj tomorrow?':    621 ms -> weather (1.00)
+[decision] 'Play the radio':    538 ms -> media (0.98)
+[decision] 'Remind me to call mom at 5':    620 ms -> reminder (1.00)
+== RSS now 2438 MiB
+== peak RSS: VmHWM:	 2496672 kB
+######## LFM3-Audio-2B: realtime
+== audio up after 4s, RSS 2485 MiB
+[realtime-tools] speech 1.76s (streamed in 1.78s) | after end of speech: first text/call 4.65s, first audio -, done 4.65s | audio out 0.00s | calls=['set_light({"room":"kitchen","state":"on"})'] text=''
+[realtime-speak] speech 3.20s (streamed in 3.23s) | after end of speech: first text/call 0.28s, first audio 0.62s, done 10.08s | audio out 7.52s (gen RTF 1.26) | calls=[] text='This appears to be a dish, but I cannot determine the specific food or its readiness to eat based on the description alone.'
+== peak RSS: VmHWM:	 2884712 kB
+######## LFM3-Omni-2B: images, voice+image, realtime
+== omni up after 4s, RSS 2688 MiB
+[vision] pizza: 22.25s total | prompt 692 tok 19.22s (36.0 t/s), gen 57 tok (19.0 t/s)
+         -> A round, thin-crust pizza with a puffy, char-spotted edge sits on a clear plate against a plain white background. It is topped with a glossy red tomato sauce, melted white cheese, and several fresh basil leaves arranged in a circular pattern around the center.
+[vision] wall: 15.24s total | prompt 529 tok 13.90s (38.1 t/s), gen 26 tok (19.3 t/s)
+         -> This photo was probably taken at the Great Wall of China, which runs along a hillside through a green, mountainous landscape.
+[vision] moon: 20.00s total | prompt 661 tok 18.11s (36.5 t/s), gen 36 tok (19.0 t/s)
+         -> An astronaut in a white spacesuit reclines on a lunar surface, holding a green beer bottle while looking out over the cratered moon toward Earth in the starry background.
+[vision] cats: 12.79s total | prompt 326 tok 7.97s (40.9 t/s), gen 95 tok (19.6 t/s)
+         -> There are **no animals** in this picture. The image is a newspaper front page ("The New York Times," July 21, 1969), and the only subject shown is a black‑and‑white photograph of the lunar surface with a human astronaut (the "Eagle Has Landed" photo) standing on it. The text beside the photo describ
+[vision-tool] PASS 23.89s -> set_timer({"minutes":12,"label":"Pizza baking"}) | prompt 1015 tok 22.44s (45.2 t/s), gen 26 tok (18.3 t/s)
+[voice+image] 20.21s | prompt 726 tok 19.74s (36.8 t/s), gen 8 tok (18.8 t/s)
+         -> This is a pizza, and
+[realtime-tools] speech 1.76s (streamed in 1.78s) | after end of speech: first text/call 4.79s, first audio -, done 4.79s | audio out 0.00s | calls=['set_light({"room":"kitchen","state":"on"})'] text=''
+[realtime-tools] speech 2.88s (streamed in 2.91s) | after end of speech: first text/call 3.78s, first audio -, done 3.78s | audio out 0.00s | calls=['set_timer({"minutes":10,"label":"pasta"})'] text=''
+[realtime-tools] speech 3.20s (streamed in 3.24s) | after end of speech: first text/call 3.70s, first audio -, done 3.70s | audio out 0.00s | calls=['get_weather({"city":"Bucharest","day":"tomorrow"})'] text=''
+[realtime-tools] speech 2.56s (streamed in 2.59s) | after end of speech: first text/call 4.51s, first audio -, done 4.51s | audio out 0.00s | calls=['set_light({"room":"bedroom","state":"on","brightness":30})'] text=''
+[realtime-tools] speech 1.28s (streamed in 1.30s) | after end of speech: first text/call 4.61s, first audio -, done 4.61s | audio out 0.00s | calls=['play_music({"query":"jazz"})'] text=''
+[realtime-tools] speech 2.24s (streamed in 2.27s) | after end of speech: first text/call 4.27s, first audio -, done 4.27s | audio out 0.00s | calls=['set_light({"room":"living room","state":"off"})'] text=''
+[realtime-tools] speech 2.56s (streamed in 2.59s) | after end of speech: first text/call 2.83s, first audio -, done 3.29s | audio out 0.00s | calls=[] text='There are 120 minutes in 2 hours.'
+[realtime-speak] speech 3.20s (streamed in 3.23s) | after end of speech: first text/call 0.31s, first audio 0.64s, done 5.15s | audio out 3.68s (gen RTF 1.22) | calls=[] text='This is a baked potato, and it looks ready to eat.'
+[realtime-speak] speech 2.56s (streamed in 2.59s) | after end of speech: first text/call 0.31s, first audio 0.64s, done 3.61s | audio out 2.56s (gen RTF 1.16) | calls=[] text='Two hours is 120 minutes.'
+== RSS now 3382 MiB
+== peak RSS: VmHWM:	 3462904 kB
+ALL-DONE

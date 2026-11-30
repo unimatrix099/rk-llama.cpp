@@ -1,0 +1,42 @@
+0.00.001.386 I srv  llama_server: initializing ...
+0.00.002.985 I cmn  common_param: common_params_print_info: verbosity = 3 (adjust with the `-lv N` CLI arg)
+0.00.003.233 I srv  init_listene: The UI is disabled
+0.00.003.236 I srv  init_listene: Use --ui/--no-ui (or deprecated --webui/--no-webui) to enable/disable
+0.00.003.380 W srv  server_setup: security: no API key is set and CORS allows all origins (see https://github.com/ggml-org/llama.cpp/pull/25655)
+0.00.005.427 I srv    load_model: loading model '/home/pi/models/lfm3/d1-2B-Q4_0.gguf'
+0.01.873.365 I cmn          init: llama threadpool init, n_threads = 4
+0.01.949.281 I srv          init: decision model type: lfm3-d1
+0.01.949.325 W srv    load_model: cap image_max_tokens (original=4096) to 256 (n_ubatch = 512) because the model processes the prompt in one ubatch
+0.01.949.326 W srv    load_model: increase n_ubatch (-ub) to increase vision token budget
+0.02.084.330 I srv    load_model: loaded multimodal model, '/home/pi/models/lfm3/mmproj-d1-2B-Q8_0.gguf'
+0.02.084.374 W srv    load_model: speculative decoding not supported by this context
+0.02.084.375 I srv    load_model: initializing, n_slots = 4, n_ctx_slot = 8192, kv_unified = 'true'
+0.02.084.424 I srv    load_model: decision model: prompt cache disabled by default, use `--cache-ram N` to enable it
+0.02.088.900 W srv          init: chat template supports preserving reasoning, it is enabled by default (may use more tokens, disable via --no-reasoning-preserve)
+0.02.088.987 I srv  server_run_i: model loaded
+0.02.089.086 I srv  server_on_li: listening on http://127.0.0.1:8099
+0.03.232.036 I slot       select: id  0 | task -1 | selected slot by LRU, n_tokens = 0, t_last = -1
+0.03.232.120 I slot launch_slot_: id  0 | task 0 | processing task, is_child = 0
+0.11.000.244 I slot      release: id  0 | task 0 | stop processing: n_tokens = 391, truncated = 0
+0.11.033.530 I slot       select: id  1 | task -1 | selected slot by LRU, n_tokens = 0, t_last = -1
+0.11.033.540 I slot launch_slot_: id  1 | task 2 | processing task, is_child = 0
+0.18.494.433 I slot      release: id  1 | task 2 | stop processing: n_tokens = 384, truncated = 0
+0.18.548.080 I slot       select: id  2 | task -1 | selected slot by LRU, n_tokens = 0, t_last = -1
+0.18.548.092 I slot launch_slot_: id  2 | task 4 | processing task, is_child = 0
+0.26.007.419 I slot      release: id  2 | task 4 | stop processing: n_tokens = 384, truncated = 0
+0.26.033.749 I slot       select: id  3 | task -1 | selected slot by LRU, n_tokens = 0, t_last = -1
+0.26.033.759 I slot launch_slot_: id  3 | task 6 | processing task, is_child = 0
+0.33.383.677 I slot      release: id  3 | task 6 | stop processing: n_tokens = 378, truncated = 0
+0.33.385.631 I slot       select: id  0 | task -1 | selected slot by LRU, n_tokens = 391, t_last = 153254471780
+0.33.385.638 I slot launch_slot_: id  0 | task 8 | processing task, is_child = 0
+0.33.967.115 I slot      release: id  0 | task 8 | stop processing: n_tokens = 57, truncated = 0
+0.33.968.795 I slot       select: id  1 | task -1 | selected slot by LRU, n_tokens = 384, t_last = 153261965969
+0.33.968.803 I slot launch_slot_: id  1 | task 10 | processing task, is_child = 0
+0.34.588.033 I slot      release: id  1 | task 10 | stop processing: n_tokens = 59, truncated = 0
+0.34.589.710 I slot       select: id  2 | task -1 | selected slot by LRU, n_tokens = 384, t_last = 153269478955
+0.34.589.717 I slot launch_slot_: id  2 | task 12 | processing task, is_child = 0
+0.35.126.201 I slot      release: id  2 | task 12 | stop processing: n_tokens = 53, truncated = 0
+0.35.127.864 I slot       select: id  3 | task -1 | selected slot by LRU, n_tokens = 378, t_last = 153276855213
+0.35.127.871 I slot launch_slot_: id  3 | task 14 | processing task, is_child = 0
+0.35.746.705 I slot      release: id  3 | task 14 | stop processing: n_tokens = 59, truncated = 0
+0.35.794.776 I srv    operator(): operator(): cleaning up before exit...
