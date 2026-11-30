@@ -8,7 +8,8 @@
 #  3. quality: KLD vs CPU Q8_0 logits (4 chunks of 512, reference made on the fly with upstream CPU llama.cpp)
 #     <= 0.0324 (Task 5: 0.0308 x 1.05) and same-top >= 89.86% (Task 5: 91.86 - 2)
 #  4. NPU kernel tests: flash attention 34/34, RoPE 7/7, GLU 12/12, fused FFN (GEGLU/SWIGLU) vs unfused 4/4
-#  5. llama-server smoke: the 7-prompt tool-call set, 3 runs, each >= 6/7 (Task 7 score with reasoning on)
+#  5. llama-server long prompt: one ~26k-token needle prompt through the default server (-c 40960) is answered
+#  6. llama-server smoke: the 7-prompt tool-call set, 3 runs, each >= 6/7 (Task 7 score with reasoning on)
 set -euo pipefail
 RK=${RK_DIR:-'~/rk-llama.cpp-lfm3'}
 UP=${UP_DIR:-'~/llama.cpp-upstream'}
@@ -46,6 +47,9 @@ done
 
 F=$(on_board "cd \$RK_DIR && g++ -O2 docs/backend/test-rknpu2-ffn.cpp -I ggml/include -Lbuild/bin -lggml -lggml-base -lggml-cpu -lggml-rknpu2 -Wl,-rpath,\$PWD/build/bin -o /tmp/test-rknpu2-ffn && RKNPU_FFN_BLOCK=0 RKNPU_FUSE_GLU=0 /tmp/test-rknpu2-ffn write /tmp/ffn-ref.bin > /dev/null 2>&1 && /tmp/test-rknpu2-ffn check /tmp/ffn-ref.bin 2>&1 | grep -c ' OK\$'"; true)
 echo "ffn fused-vs-unfused test: $F/4 OK"; [ "$F" = "4" ] || { echo "ffn test failed"; exit 1; }
+
+S=$(on_board 'cd $RK_DIR && bash docs/backend/rknpu2-lfm3/server-long.sh ~/models/lfm3/LFM3-1.7B-Q8_0.gguf 2>&1 | tail -1'; true)
+echo "server long prompt: $S"; [ "$S" = "SERVER LONG PASS" ] || { echo "server long prompt failed"; exit 1; }
 
 for i in 1 2 3; do
   s=$(on_board 'cd ~/lfm3-tests && BIN=$RK_DIR/build/bin TEXTM=LFM3-1.7B-Q8_0 RUNENV=RKNPU_LMHEAD_W4=0 timeout 1500 bash $RK_DIR/docs/research/lfm3-rk3588/scripts/run_all.sh text 2>&1 | grep -oE "tool-call score: [0-9]+/7"'; true)

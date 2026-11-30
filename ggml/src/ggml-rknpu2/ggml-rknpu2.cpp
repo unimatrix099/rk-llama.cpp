@@ -27,6 +27,7 @@
 #include <unordered_set>
 #include <functional>
 #include <map>
+#include <set>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -139,6 +140,18 @@ struct IOMMUDomainManager {
                 it->second = 0;
             }
         }
+    }
+
+    // A domain no allocation of this manager uses yet (weights, KV mirrors), for buffers it does not track;
+    // 0 when the user restricted the domains (RKNPU_DOMAINS) or every domain is taken
+    int32_t first_unused_domain() {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (!allowed_domains.empty()) return 0;
+        for (int32_t i = 0; i <= 15; ++i) {
+            auto it = domain_sizes.find(i);
+            if (it == domain_sizes.end() || it->second == 0) return i;
+        }
+        return 0;
     }
 
     // Function for getting a new dummy context in the required domain
@@ -396,6 +409,21 @@ using rknpu_dispatch_pool = rknpu_dispatch_pool_t<rknpu_matmul_context>;
 // weight), owning its own DMA buffers. B_layout NORM or TP_NORM: the driver
 // takes row-major data directly (checked to fp32 precision, decode research
 // #1e), so K rows feed Q*K^T as TP_NORM and V rows feed P*V as NORM.
+// IOMMU domain of the attention contexts. Their DMA buffers grow with n_kv (Q*K^T scores
+// M x n_kv per core: 3 x 95 MB at 23k), and in domain 0, beside the packed weights and the
+// weight matmul contexts, a default server (-c 40960) ran out of IOVA at n_kv ~23k on
+// LFM3-1.7B Q8_0 ("failed to allocate IOVA: -12"). A domain of their own, the first one no
+// weights use, is chosen once, at the first attention op (weights are loaded by then).
+// RKNPU_FA_DOMAIN=<id> overrides it (-1: the old domain 0).
+static int32_t rknpu_attn_domain() {
+    static const int32_t d = []() {
+        const char* env = std::getenv("RKNPU_FA_DOMAIN");
+        if (env) return std::max<int32_t>(0, (int32_t)std::atoi(env));
+        return g_domain_manager.first_unused_domain();
+    }();
+    return d;
+}
+
 struct rknpu_attn_context {
     rknn_matmul_info info;
     rknn_matmul_io_attr io_attr;
@@ -426,6 +454,7 @@ struct rknpu_attn_context {
         info.type = fp16_c ? RKNN_FLOAT16_MM_FLOAT16_TO_FLOAT16 : RKNN_FLOAT16_MM_FLOAT16_TO_FLOAT32;
         info.B_layout = (int16_t)(want_native && want_native_b ? RKNN_MM_LAYOUT_NATIVE : b_layout);
         info.AC_layout = want_native ? RKNN_MM_LAYOUT_NATIVE : RKNN_MM_LAYOUT_NORM;
+        info.iommu_domain_id = rknpu_attn_domain();
         if (rknn_matmul_create(&ctx, &info, &io_attr) < 0) { ctx = 0; return; }
         if (want_native) {
             native = rknpu2_native_geom_from_dims(io_attr.A.dims, io_attr.A.n_dims, &a_geom) == 0 &&
@@ -703,8 +732,27 @@ struct ggml_backend_rknpu_context {
             evict_older(0);
             c = std::make_unique<rknpu_attn_context>(M, K, N, b_layout, core_id, fp16_c);
         }
-        if (c->ctx == 0) return nullptr;
+        if (c->ctx == 0) {
+            print_dma_use("attention context allocation failed", M, K, N);
+            return nullptr;
+        }
         return (attn_ctx_cache[key] = std::move(c)).get();
+    }
+
+    // What the shape-keyed caches hold in DMA memory (they share the IOMMU domain with the packed weights)
+    void print_dma_use(const char* why, int M, int K, int N) {
+        size_t a = 0, cb = 0, at = 0, mm_ac = 0;
+        std::set<int> ms;
+        for (auto& e : a_buffer_cache) if (e.second) a += e.second->size;
+        for (auto& e : c_buffer_cache) if (e.second) cb += e.second->size;
+        for (auto& e : attn_ctx_cache) at += (size_t)e.second->io_attr.A.size + e.second->io_attr.B.size + e.second->io_attr.C.size;
+        for (auto& e : matmul_ctx_cache) { ms.insert(std::get<2>(e.first)); mm_ac += (size_t)e.second->io_attr.A.size + e.second->io_attr.C.size; }
+        std::string mlist;
+        for (int m : ms) mlist += " " + std::to_string(m);
+        fprintf(stderr, "RKNPU2: %s (M %d, K %d, N %d): attention contexts %zu (%zu MiB), A buffers %zu (%zu MiB), "
+                "C buffers %zu (%zu MiB), weight matmul contexts %zu (A+C %zu MiB), their M:%s\n",
+                why, M, K, N, attn_ctx_cache.size(), at >> 20, a_buffer_cache.size(), a >> 20,
+                c_buffer_cache.size(), cb >> 20, matmul_ctx_cache.size(), mm_ac >> 20, mlist.c_str());
     }
 
     // Team size for the per-row OpenMP regions, set by llama through
