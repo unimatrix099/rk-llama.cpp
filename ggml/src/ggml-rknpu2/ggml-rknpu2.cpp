@@ -576,6 +576,7 @@ struct rknpu_w4a4_job {
     const float* chan = nullptr;                                        // per-channel B scales, [s * N + n]
     float a_clip = 1.0f, hdiv = 1.0f;
     int started = -1;                                                   // last chunk started
+    int glu_op = GGML_GLU_OP_GEGLU;                                     // ffn_gate job: the FFN's GLU (GEGLU/SWIGLU)
 };
 
 // A few persistent workers for blocking NPU calls that should overlap CPU
@@ -2014,7 +2015,8 @@ static void rknpu_set_rows_op(struct ggml_tensor* sr, int n_omp) {
 }
 
 static bool rknpu_glu_supported(const struct ggml_tensor* op) {
-    if (ggml_get_glu_op(op) != GGML_GLU_OP_GEGLU) return false;
+    if (ggml_get_glu_op(op) != GGML_GLU_OP_GEGLU && ggml_get_glu_op(op) != GGML_GLU_OP_SWIGLU) return false;
+    if (ggml_get_op_params_i32(op, 1) != 0) return false;   // swapped halves: not the split form llama builds
     const struct ggml_tensor *a = op->src[0], *b = op->src[1];
     if (!a || !b || a->type != GGML_TYPE_F32 || b->type != GGML_TYPE_F32 || op->type != GGML_TYPE_F32) return false;
     if (!ggml_is_contiguous_1(a) || !ggml_is_contiguous_1(b)) return false;
@@ -2045,15 +2047,38 @@ static inline void rknpu_geglu_row(int64_t n, float* y, const float* x, const fl
     }
 }
 
+// SwiGLU row: silu(x) * g, silu(x) = x / (1 + exp(-x)), as ggml-cpu's ggml_vec_swiglu_f32
+static inline void rknpu_swiglu_row(int64_t n, float* y, const float* x, const float* g) {
+    int64_t i = 0;
+#ifdef __ARM_NEON
+    const float32x4_t one = vdupq_n_f32(1.0f);
+    for (; i + 4 <= n; i += 4) {
+        const float32x4_t xv = vld1q_f32(x + i);
+        const float32x4_t si = vdivq_f32(xv, vaddq_f32(one, rknpu_v_expf(vnegq_f32(xv))));
+        vst1q_f32(y + i, vmulq_f32(si, vld1q_f32(g + i)));
+    }
+#endif
+    for (; i < n; ++i) {   // not reached for the supported widths (multiple of 4)
+        y[i] = x[i] / (1.0f + expf(-x[i])) * g[i];
+    }
+}
+
+// one row of the FFN's GLU (op: GGML_GLU_OP_GEGLU or GGML_GLU_OP_SWIGLU)
+static inline void rknpu_glu_row(int op, int64_t n, float* y, const float* x, const float* g) {
+    if (op == GGML_GLU_OP_SWIGLU) rknpu_swiglu_row(n, y, x, g);
+    else                          rknpu_geglu_row(n, y, x, g);
+}
+
 static void rknpu_geglu(struct ggml_tensor* dst, int n_omp) {
     const struct ggml_tensor *a = dst->src[0], *b = dst->src[1];
     const int64_t nc = a->ne[0], nr = ggml_nrows(dst);
+    const int op = ggml_get_glu_op(dst);
     const char* a_base = (const char*)get_tensor_real_ptr(a);
     const char* b_base = (const char*)get_tensor_real_ptr(b);
     char* d_base = (char*)get_tensor_real_ptr(dst);
     #pragma omp parallel for num_threads(n_omp) if(nr > 1)
     for (int64_t r = 0; r < nr; ++r) {
-        rknpu_geglu_row(nc, (float*)(d_base + r * dst->nb[1]), (const float*)(a_base + r * a->nb[1]), (const float*)(b_base + r * b->nb[1]));
+        rknpu_glu_row(op, nc, (float*)(d_base + r * dst->nb[1]), (const float*)(a_base + r * a->nb[1]), (const float*)(b_base + r * b->nb[1]));
     }
 }
 
@@ -2080,7 +2105,7 @@ static void __attribute__((noinline)) rknpu_fused_up_geglu_block(
             chan + N_offset, /*store=*/ true);
     }
     for (int r = 0; r < nr; ++r) {
-        rknpu_geglu_row(N, y_base + (size_t)(m_abs + r) * ys, gate_base + (size_t)(m_abs + r) * gs, ubuf.data() + (size_t)r * N);
+        rknpu_glu_row(ggml_get_glu_op(glu), N, y_base + (size_t)(m_abs + r) * ys, gate_base + (size_t)(m_abs + r) * gs, ubuf.data() + (size_t)r * N);
     }
 }
 
@@ -2134,7 +2159,7 @@ static void __attribute__((noinline)) rknpu_fused_gate_up_geglu_block(
     }
     rknpu_deferred_gate_rows(dg, gbuf.data(), (size_t)N, chunk, r0, nr);
     for (int r = 0; r < nr; ++r) {
-        rknpu_geglu_row(N, y_base + (size_t)(m_abs + r) * ys, gbuf.data() + (size_t)r * N, ubuf.data() + (size_t)r * N);
+        rknpu_glu_row(ggml_get_glu_op(glu), N, y_base + (size_t)(m_abs + r) * ys, gbuf.data() + (size_t)r * N, ubuf.data() + (size_t)r * N);
     }
 }
 
@@ -2321,7 +2346,7 @@ static void rknpu_w4a4_job_collect(rknpu_w4a4_job& j, int c, float* dst, int n_o
 // job's A-prep (per K-segment: Hadamard range, amax, INT4 pack) straight
 // into its A buffer for this chunk instead of being written out
 static void __attribute__((noinline)) rknpu_fused_gate_up_geglu_prep_block(
-        rknpu_w4a4_job& j, const rknpu_deferred_gate& dg, int chunk, int m_abs, int r0, int nr, int N,
+        rknpu_w4a4_job& j, const rknpu_deferred_gate& dg, int glu_op, int chunk, int m_abs, int r0, int nr, int N,
         const float* common, const std::vector<std::shared_ptr<rknn_tensor_mem>>& c_mem,
         const std::vector<rknpu2_native_geom>& c_geom, const std::vector<MatrixSegmentN>& segs, const float* chan) {
     static thread_local std::vector<float> ubuf, gbuf, yrow, full_row;
@@ -2340,7 +2365,7 @@ static void __attribute__((noinline)) rknpu_fused_gate_up_geglu_prep_block(
     rknpu_deferred_gate_rows(dg, gbuf.data(), (size_t)N, chunk, r0, nr);
     for (int r = 0; r < nr; ++r) {
         const int m = m_abs + r;
-        rknpu_geglu_row(N, yrow.data(), gbuf.data() + (size_t)r * N, ubuf.data() + (size_t)r * N);
+        rknpu_glu_row(glu_op, N, yrow.data(), gbuf.data() + (size_t)r * N, ubuf.data() + (size_t)r * N);
         for (size_t sg = 0; sg < j.seg_off.size(); ++sg) {
             const int len = j.seg_len[sg];
             grow(full_row, (size_t)len);
@@ -2399,7 +2424,7 @@ static void rknpu_job_rows(const rknpu_w4a4_job& j, float* dst, size_t dst_strid
 // tile by tile: the same operations as dequantizing both (store path) and
 // then rknpu_geglu_row, so element-exact, without the row buffers.
 static void __attribute__((noinline)) rknpu_gate_up_geglu_tiles(
-        float* y, size_t ys, const int16_t* cg, const int16_t* cu, int r0, int nr, const rknpu2_native_geom& geom,
+        int glu_op, float* y, size_t ys, const int16_t* cg, const int16_t* cu, int r0, int nr, const rknpu2_native_geom& geom,
         int n_limit, const float* common_g, const float* common_u, const float* chan_g, const float* chan_u) {
 #ifdef __ARM_NEON
     const float32x4_t c0 = vdupq_n_f32(0.79788456080286535587989211986876f), c1 = vdupq_n_f32(0.044715f);
@@ -2411,6 +2436,11 @@ static void __attribute__((noinline)) rknpu_gate_up_geglu_tiles(
         gel = vbslq_f32(vcleq_f32(xv, vdupq_n_f32(-10.0f)), vdupq_n_f32(0.0f), gel);
         gel = vbslq_f32(vcgeq_f32(xv, vdupq_n_f32(10.0f)), xv, gel);
         return vmulq_f32(gel, g);
+    };
+    const bool swiglu = glu_op == GGML_GLU_OP_SWIGLU;
+    auto glu_mul = [&](float32x4_t xv, float32x4_t g) {   // the same per-element ops as rknpu_glu_row
+        if (swiglu) return vmulq_f32(vdivq_f32(xv, vaddq_f32(one, rknpu_v_expf(vnegq_f32(xv)))), g);
+        return gelu_mul(xv, g);
     };
     const int outer = n_limit / 8;
     // prefetch both C streams pf tiles ahead: each tile is one line of this
@@ -2438,8 +2468,8 @@ static void __attribute__((noinline)) rknpu_gate_up_geglu_tiles(
             const float32x4_t u0 = vmulq_f32(vcvtq_f32_s32(vmovl_s16(vget_low_s16(u16))),  vmulq_f32(su0, vcu));
             const float32x4_t u1 = vmulq_f32(vcvtq_f32_s32(vmovl_s16(vget_high_s16(u16))), vmulq_f32(su1, vcu));
             float* yr = y + (size_t)r * ys + n0;
-            vst1q_f32(yr,     gelu_mul(x0, u0));
-            vst1q_f32(yr + 4, gelu_mul(x1, u1));
+            vst1q_f32(yr,     glu_mul(x0, u0));
+            vst1q_f32(yr + 4, glu_mul(x1, u1));
         }
     }
 #else
@@ -2483,7 +2513,7 @@ static void __attribute__((noinline)) rknpu_ffn_fused_block(rknpu_w4a4_job& g, r
         }
         for (size_t idx = 0; idx < g.nas; ++idx) {
             const int N_offset = g.nsegs[idx].offset_n;
-            rknpu_gate_up_geglu_tiles(ubuf.data() + N_offset, (size_t)N,
+            rknpu_gate_up_geglu_tiles(g.glu_op, ubuf.data() + N_offset, (size_t)N,
                 (const int16_t*)g.c[c & 1][idx]->virt_addr, (const int16_t*)u.c[c & 1][idx]->virt_addr,
                 r0, nr, g.c_geom[idx], g.nsegs[idx].size_n, cg, cu, g.chan + N_offset, u.chan + N_offset);
         }
@@ -2495,7 +2525,7 @@ static void __attribute__((noinline)) rknpu_ffn_fused_block(rknpu_w4a4_job& g, r
         const int m = c * g.MC + r0 + r;
         const float* yr = ubuf.data() + (size_t)r * N;
         if (!tiles) {
-            rknpu_geglu_row(N, yrow.data(), gbuf.data() + (size_t)r * N, ubuf.data() + (size_t)r * N);
+            rknpu_glu_row(g.glu_op, N, yrow.data(), gbuf.data() + (size_t)r * N, ubuf.data() + (size_t)r * N);
             yr = yrow.data();
         }
         for (size_t sg = 0; sg < d.seg_off.size(); ++sg) {
@@ -3244,6 +3274,7 @@ static enum ggml_status ggml_backend_rknpu_graph_compute_impl(ggml_backend_t bac
                      backend_ctx->ffn_gate.seg_off.size() == 1 && backend_ctx->ffn_up.seg_off.size() == 1 &&
                      backend_ctx->ffn_gate.seg_len[0] == backend_ctx->ffn_gate.K && backend_ctx->ffn_up.seg_len[0] == backend_ctx->ffn_up.K;
                 if (ok) {
+                    backend_ctx->ffn_gate.glu_op = ggml_get_glu_op(ng);
                     rknpu_ffn_block(backend_ctx, x, nd, n_omp);
                     backend_ctx->ffn_gate.node = backend_ctx->ffn_up.node = backend_ctx->ffn_down.node = nullptr;
                     node_i += 3;
@@ -3829,7 +3860,7 @@ static enum ggml_status ggml_backend_rknpu_graph_compute_impl(ggml_backend_t bac
                             float common[4];
                             for (int r = 0; r < nr; ++r) common[r] = scales_A[m0 + r0 + r] / hadamard_divisor;
                             if (stage_down) {
-                                rknpu_fused_gate_up_geglu_prep_block(backend_ctx->down_job, dg, c, m0 + r0, r0, nr, N, common,
+                                rknpu_fused_gate_up_geglu_prep_block(backend_ctx->down_job, dg, ggml_get_glu_op(fuse_glu), c, m0 + r0, r0, nr, N, common,
                                     cslot(c), c_geom, active_n_segments, scales_B_grid->data() + k_idx * (size_t)N);
                             } else {
                                 rknpu_fused_gate_up_geglu_block(fuse_glu, dg, c, m0 + r0, r0, nr, N, common,
