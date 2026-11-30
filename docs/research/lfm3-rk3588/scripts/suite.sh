@@ -10,6 +10,8 @@ FK=$HOME/rk-llama.cpp-rebase/build/bin         # RKNPU2 fork (production Gemma)
 # BIN/LABEL/RUNENV: which build runs the LFM3 stages, the result-file label, and its environment
 # (e.g. BIN=~/rk-llama.cpp-lfm3/build/bin LABEL=lfm-npu VLLABEL=vl-npu for the NPU branch)
 BIN=${BIN:-$UP}; LABEL=${LABEL:-lfm}; VLLABEL=${VLLABEL:-vl}; RUNENV=${RUNENV:-X=1}
+# VLARGS: extra server args for the LFM3-VL runs (NPU branch: "-mmdev RKNPU" puts the vision tower on the NPU)
+VLARGS=${VLARGS:-}
 L=$HOME/models/lfm3
 LFM=${LFM:-$L/LFM3-1.7B-QAD-Q4_0.gguf}
 LFM8=$L/LFM3-1.7B-Q8_0.gguf
@@ -64,7 +66,7 @@ if has server; then
 import sys, json, random
 text = open(sys.argv[1], encoding="utf-8").read()
 random.seed(7)
-for n in (1000, 4000, 8000, 16000, 30000):
+for n in (1000, 4000, 8000, 16000, 30000, 40000):
     chars = int(n * 3.6)
     start = random.randrange(0, len(text) - chars - 1)
     body = text[start:start + chars]
@@ -81,7 +83,7 @@ PY
 import sys, json, urllib.request, time
 label, out, pid = sys.argv[1], sys.argv[2], sys.argv[3]
 res = []
-for n in (1000, 4000, 8000, 16000, 30000):
+for n in (1000, 4000, 8000, 16000, 30000, 40000):
     p = json.load(open(f"{out}/prompt{n}.json"))
     for task, q, mt in (("needle", "What is the secret access code mentioned in the text above? Answer with the code only.", 32),
                         ("summary", "Summarize the text above in five bullet points.", 256)):
@@ -101,6 +103,38 @@ for n in (1000, 4000, 8000, 16000, 30000):
         print(label, n, task, t["prompt_n"], round(t["prompt_per_second"], 1), round(t["predicted_per_second"], 2), res[-1]["needle_ok"], mem, flush=True)
 json.dump(res, open(f"{out}/server-{label}.json", "w"), indent=1)
 PY
+  kill -INT $SPID; wait $SPID; sleep 5
+  # two slots: the 4k needle and summary at the same time (two sequences in one batch), then a request that
+  # produces no tokens (n_predict 0: a ubatch with no logits)
+  env $RUNENV $PIN $BIN/llama-server -m $LFM -t 4 -c 16384 -np 2 --port 8099 --temp 0 --reasoning off --no-webui > "$OUT/server-$LABEL-np2.log" 2>&1 &
+  SPID=$!
+  for i in $(seq 120); do curl -sf localhost:8099/health >/dev/null && break; sleep 1; done
+  python3 - "$LABEL" "$OUT" <<'PY' >> "$OUT/progress.txt" 2>&1
+import sys, json, urllib.request, threading
+label, out = sys.argv[1], sys.argv[2]
+p = json.load(open(f"{out}/prompt4000.json"))
+def ask(q, mt, res, key):
+    body = json.dumps({"messages": [{"role": "user", "content": p["text"] + "\n\n" + q}], "max_tokens": mt, "temperature": 0, "seed": 1, "cache_prompt": False}).encode()
+    try:
+        r = json.load(urllib.request.urlopen(urllib.request.Request("http://localhost:8099/v1/chat/completions", body, {"Content-Type": "application/json"}), timeout=3600))
+        res[key] = r["choices"][0]["message"]["content"] or ""
+    except Exception as e:
+        res[key] = f"ERROR {e}"
+res = {}
+th = [threading.Thread(target=ask, args=("What is the secret access code mentioned in the text above? Answer with the code only.", 32, res, "needle")),
+      threading.Thread(target=ask, args=("Summarize the text above in five bullet points.", 256, res, "summary"))]
+[t.start() for t in th]; [t.join() for t in th]
+ok_n = p["code"] in res["needle"]; ok_s = not res["summary"].startswith("ERROR") and len(res["summary"]) > 100
+try:
+    r = json.load(urllib.request.urlopen(urllib.request.Request("http://localhost:8099/completion",
+        json.dumps({"prompt": "Hello", "n_predict": 0}).encode(), {"Content-Type": "application/json"}), timeout=600))
+    ok_0 = "content" in r
+except Exception as e:
+    ok_0 = False; res["n_predict_0"] = str(e)
+print(label, "np2 parallel: needle", ok_n, "summary", ok_s, "| n_predict 0:", ok_0, flush=True)
+json.dump({"needle_ok": ok_n, "summary_ok": ok_s, "n_predict0_ok": ok_0, "answers": res}, open(f"{out}/server-{label}-np2.json", "w"), indent=1)
+PY
+  kill -0 $SPID 2>/dev/null || log "server $LABEL np2 died"
   kill -INT $SPID; wait $SPID; sleep 5
 fi
 
@@ -156,8 +190,8 @@ if has images; then
     else log "server $label failed"; tail -5 "$OUT/server-img-$label.log" >> "$OUT/progress.txt"; fi
     kill -INT $SPID 2>/dev/null; wait $SPID 2>/dev/null; sleep 5
   }
-  ENVV="$RUNENV" img $VLLABEL-full $BIN -m $VL --mmproj $VLP
-  ENVV="$RUNENV" img $VLLABEL-256 $BIN -m $VL --mmproj $VLP --image-max-tokens 256
+  ENVV="$RUNENV" img $VLLABEL-full $BIN -m $VL --mmproj $VLP $VLARGS
+  ENVV="$RUNENV" img $VLLABEL-256 $BIN -m $VL --mmproj $VLP $VLARGS --image-max-tokens 256
   if has images-gemma; then
     ENVV="X=1" img gemma-npu $FK -m $GEM --mmproj $GEMP
     ENVV="X=1" img gemma-cpu $UP -m $GEM --mmproj $GEMP
