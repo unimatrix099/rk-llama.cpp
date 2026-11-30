@@ -4807,7 +4807,9 @@ static void ggml_backend_rknpu_buffer_set_tensor(ggml_backend_buffer_t buffer, s
             memcpy((uint8_t*)tensor->data + offset, data, size);
         }
         // the Q8_0 LM head on W4A4 keeps its original bytes for the exact re-scoring
+        // (by name: an RKNPU_HYBRID pattern can put other Q8_0 weights on W4A4 too, without re-scoring)
         if (rknpu_lmhead_w4() && tensor->type == GGML_TYPE_Q8_0 && pipeline->npu_type_b == rknpu2_configuration::NPU_TYPE_INT4 &&
+            (strcmp(tensor->name, "output.weight") == 0 || strcmp(tensor->name, "token_embd.weight") == 0) &&
             offset == 0 && size == ggml_nbytes(tensor)) {
             std::lock_guard<std::mutex> lock(g_lmhead.mu);
             GGML_ASSERT((!g_lmhead.t || g_lmhead.t == tensor) && "RKNPU2: one Q8_0 LM head expected");
