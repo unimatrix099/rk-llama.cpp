@@ -1984,8 +1984,13 @@ static bool rknpu_set_rows_supported(const struct ggml_tensor* op) {
     if (b->ne[2] != 1 || b->ne[3] != 1 || op->ne[2] != 1 || op->ne[3] != 1 || idx->ne[0] != b->ne[1] || ggml_nrows(idx) != 1) return false;
     if (b->nb[0] != sizeof(float) || op->nb[0] != ggml_type_size(op->type) || b->ne[0] != op->ne[0]) return false;
     const struct ggml_tensor* src = b->view_src ? b->view_src : b;
+    // a plain projection this backend runs (V of models without a V norm, e.g. LFM2/LFM3): taking its
+    // KV write keeps [K/V write, attention] in the NPU split; on the CPU the write's split boundary left
+    // the following FLASH_ATTN_EXT with the CPU, unasked
+    const bool own_proj = src->op == GGML_OP_MUL_MAT && src->src[0] && src->src[0]->buffer &&
+                          strcmp(ggml_backend_buft_name(ggml_backend_buffer_get_type(src->src[0]->buffer)), "RKNPU") == 0;
     return (src->op == GGML_OP_ROPE && rknpu_rope_supported(src)) ||
-           (src->op == GGML_OP_RMS_NORM && rknpu_head_norm_supported(src));
+           (src->op == GGML_OP_RMS_NORM && rknpu_head_norm_supported(src)) || own_proj;
 }
 // one row into the cache
 static inline void rknpu_kv_store_row(const struct ggml_tensor* sr, char* cache, const void* idxp, int64_t i, const float* row,
