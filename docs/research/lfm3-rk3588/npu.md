@@ -42,3 +42,22 @@ Rule 3 therefore applies: the lowest KLD wins, which is **q8-w8a8-lm8**.
 
 - **q4-w4a4** is the speed option: pp512 is 7.5× the CPU and decode is faster than the CPU. It costs 11.5 HellaSwag points. W4A4 activation quantization on top of the QAD weights does not hold up for this model.
 - **q8-hyb** sits in between on both speed and accuracy, and passes neither rule.
+
+## LFM3-VL-2B on the NPU (Task 6)
+
+**Configuration:**
+- Q8_0 language model with `RKNPU_LMHEAD_W4=0`.
+- Q8_0 mmproj on the NPU with `-mmdev RKNPU`.
+
+With that flag, all 84 vision-tower matmul weights (14 blocks, plus `mm.0` and `mm.2`) run on the NPU. That needed a fix in mtmd: it read weights straight into host-visible buffers, so the NPU never packed them. See `docs/backend/rknpu2-lfm3/vl-census.sh`. The tower encodes one 1200-patch image in 2.48 s on the NPU, against 4.66 s on the CPU.
+
+Without `-mmdev`, mtmd only auto-selects GPU devices, so the vision tower stays on the CPU.
+
+There are 29 images, plus one text-only tool call sent after them (`text-after-image`):
+
+| run | score | median s/image | mean | peak RSS |
+|---|---|---|---|---|
+| NPU, full resolution | **30/30** | 3.45 | 4.13 | 5.8 GiB |
+| NPU, `--image-max-tokens 256` | 29/30 (misses Titanic: "ship") | 1.95 | 2.14 | 4.6 GiB |
+| CPU QAD-Q4_0, full (earlier run) | 28/29 | 8.07 | — | — |
+| CPU QAD-Q4_0, 256 (earlier run) | 28/29 | 6.29 | — | — |
