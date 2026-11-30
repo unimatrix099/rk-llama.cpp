@@ -3,3 +3,4 @@ ffn_gate ffn_up ffn_down
 shortconv.in_proj shortconv.out_proj
 attn_q attn_k attn_v attn_output
 output
+ops: RMS_NORM ROPE SET_ROWS FLASH_ATTN_EXT
