@@ -7,10 +7,13 @@ ulimit -n 65536
 OUT=${OUT:-$HOME/bench-logs/2026-11-29-lfm3}; mkdir -p "$OUT"
 UP=$HOME/llama.cpp-upstream/build/bin          # upstream llama.cpp, CPU
 FK=$HOME/rk-llama.cpp-rebase/build/bin         # RKNPU2 fork (production Gemma)
+# BIN/LABEL/RUNENV: which build runs the LFM3 stages, the result-file label, and its environment
+# (e.g. BIN=~/rk-llama.cpp-lfm3/build/bin LABEL=lfm-npu VLLABEL=vl-npu for the NPU branch)
+BIN=${BIN:-$UP}; LABEL=${LABEL:-lfm}; VLLABEL=${VLLABEL:-vl}; RUNENV=${RUNENV:-X=1}
 L=$HOME/models/lfm3
-LFM=$L/LFM3-1.7B-QAD-Q4_0.gguf
+LFM=${LFM:-$L/LFM3-1.7B-QAD-Q4_0.gguf}
 LFM8=$L/LFM3-1.7B-Q8_0.gguf
-VL=$L/LFM3-VL-2B-QAD-Q4_0.gguf
+VL=${VL:-$L/LFM3-VL-2B-QAD-Q4_0.gguf}
 VLP=$L/mmproj-LFM3-VL-2B-Q8_0.gguf
 GEM=$HOME/models/gemma-4-E4B-it-Q4_0-ggmlorg.gguf
 GEMP=$HOME/models/mmproj-gemma-4-E4B-it-Q8_0.gguf
@@ -40,18 +43,18 @@ fi
 if has pp; then
   for p in 128 512 1024 2048 4096 8192 16384 32768; do
     r=2; [ $p -ge 8192 ] && r=1
-    log "lfm pp$p"
-    timeout 3600 $PIN $UP/llama-bench -m $LFM -p $p -n 0 -r $r -t 4 -o json > "$OUT/lfm-pp$p.json" 2> "$OUT/lfm-pp$p.err"
-    echo "rc=$?" >> "$OUT/lfm-pp$p.err"; sleep 3
+    log "$LABEL pp$p"
+    timeout 3600 env $RUNENV $PIN $BIN/llama-bench -m $LFM -p $p -n 0 -r $r -t 4 -o json > "$OUT/$LABEL-pp$p.json" 2> "$OUT/$LABEL-pp$p.err"
+    echo "rc=$?" >> "$OUT/$LABEL-pp$p.err"; sleep 3
   done
 fi
 
 # 2. decode speed vs context depth
 if has tg; then
   for d in 0 1024 2048 4096 8192 16384 32000; do
-    log "lfm tg32 @ depth $d"
-    timeout 3600 $PIN $UP/llama-bench -m $LFM -p 0 -n 32 -d $d -r 1 -t 4 -o json > "$OUT/lfm-tg-d$d.json" 2> "$OUT/lfm-tg-d$d.err"
-    echo "rc=$?" >> "$OUT/lfm-tg-d$d.err"; sleep 3
+    log "$LABEL tg32 @ depth $d"
+    timeout 3600 env $RUNENV $PIN $BIN/llama-bench -m $LFM -p 0 -n 32 -d $d -r 1 -t 4 -o json > "$OUT/$LABEL-tg-d$d.json" 2> "$OUT/$LABEL-tg-d$d.err"
+    echo "rc=$?" >> "$OUT/$LABEL-tg-d$d.err"; sleep 3
   done
 fi
 
@@ -70,11 +73,11 @@ for n in (1000, 4000, 8000, 16000, 30000):
     body = body[:mid] + f"\n\nIMPORTANT NOTE: the secret access code is {code}.\n\n" + body[mid:]
     json.dump({"n": n, "code": code, "text": body}, open(f"{sys.argv[2]}/prompt{n}.json", "w"))
 PY
-  $PIN $UP/llama-server -m $LFM -t 4 -c 40960 --port 8099 --temp 0 --reasoning off --no-webui > "$OUT/server-lfm.log" 2>&1 &
+  env $RUNENV $PIN $BIN/llama-server -m $LFM -t 4 -c 40960 --port 8099 --temp 0 --reasoning off --no-webui > "$OUT/server-$LABEL.log" 2>&1 &
   SPID=$!
   for i in $(seq 120); do curl -sf localhost:8099/health >/dev/null && break; sleep 1; done
-  log "server lfm up"
-  python3 - lfm "$OUT" $SPID <<'PY' >> "$OUT/progress.txt" 2>&1
+  log "server $LABEL up"
+  python3 - "$LABEL" "$OUT" $SPID <<'PY' >> "$OUT/progress.txt" 2>&1
 import sys, json, urllib.request, time
 label, out, pid = sys.argv[1], sys.argv[2], sys.argv[3]
 res = []
@@ -105,19 +108,19 @@ fi
 if has ppl; then
   for cfg in "512 32" "2048 8" "8192 2"; do
     set -- $cfg
-    log "lfm ppl c=$1 chunks=$2"
-    timeout 7200 $PIN $UP/llama-perplexity -m $LFM -f $W -c $1 --chunks $2 -t 4 > "$OUT/ppl-lfm-c$1.txt" 2>&1
+    log "$LABEL ppl c=$1 chunks=$2"
+    timeout 7200 env $RUNENV $PIN $BIN/llama-perplexity -m $LFM -f $W -c $1 --chunks $2 -t 4 > "$OUT/ppl-$LABEL-c$1.txt" 2>&1
   done
-  log "vl ppl c=512 chunks=32"
-  timeout 7200 $PIN $UP/llama-perplexity -m $VL -f $W -c 512 --chunks 32 -t 4 > "$OUT/ppl-vl-c512.txt" 2>&1
+  log "$VLLABEL ppl c=512 chunks=32"
+  timeout 7200 env $RUNENV $PIN $BIN/llama-perplexity -m $VL -f $W -c 512 --chunks 32 -t 4 > "$OUT/ppl-$VLLABEL-c512.txt" 2>&1
 fi
 
 # 5. KLD of the QAD-Q4_0 model against Q8_0 (as the Gemma guard: 4 chunks of 512)
 if has kld; then
   log "lfm kld base (Q8_0)"
   timeout 7200 $PIN $UP/llama-perplexity -m $LFM8 -f $W -c 512 --chunks 4 -t 4 --kl-divergence-base $OUT/kld-lfm-q8.bin > "$OUT/ppl-lfm-q8-c512.txt" 2>&1
-  log "lfm kld QAD-Q4_0 vs Q8_0"
-  timeout 7200 $PIN $UP/llama-perplexity -m $LFM -f $W -c 512 --chunks 4 -t 4 --kl-divergence-base $OUT/kld-lfm-q8.bin --kl-divergence > "$OUT/kld-lfm.txt" 2>&1
+  log "$LABEL kld vs CPU Q8_0"
+  timeout 7200 env $RUNENV $PIN $BIN/llama-perplexity -m $LFM -f $W -c 512 --chunks 4 -t 4 --kl-divergence-base $OUT/kld-lfm-q8.bin --kl-divergence > "$OUT/kld-$LABEL.txt" 2>&1
   rm -f $OUT/kld-lfm-q8.bin
 fi
 
@@ -128,13 +131,15 @@ tasks() { # $1=label $2=bin $3=model, rest: env
   run1() { local name=$1; shift; log "$label $name"; timeout 14400 env "$@" $PIN $bin/llama-perplexity -m $m $C $TASKARGS > "$OUT/task-$label-$name.txt" 2>&1; echo "rc=$?" >> "$OUT/task-$label-$name.txt"; }
   TASKARGS="--hellaswag --hellaswag-tasks 400 -f $D/hellaswag_val_full.txt" run1 hellaswag "$@"
   TASKARGS="--winogrande --winogrande-tasks 500 -f $D/winogrande-debiased-eval.csv" run1 winogrande "$@"
+  # --multiple-choice needs -np >= the most answers of a task, else it stops at that task with rc 0
+  C="$C -np 16"
   TASKARGS="--multiple-choice -f $D/arc-challenge-validation.bin" run1 arc-c "$@"
   TASKARGS="--multiple-choice --multiple-choice-tasks 500 -f $D/arc-easy-validation.bin" run1 arc-e "$@"
   TASKARGS="--multiple-choice --multiple-choice-tasks 500 -f $D/mmlu-validation.bin" run1 mmlu "$@"
   TASKARGS="--multiple-choice --multiple-choice-tasks 500 -f $D/truthful-qa-validation.bin" run1 truthfulqa "$@"
 }
-has tasks-lfm && tasks lfm $UP $LFM X=1
-has tasks-vl && tasks vl $UP $VL X=1
+has tasks-lfm && tasks $LABEL $BIN $LFM $RUNENV
+has tasks-vl && tasks $VLLABEL $BIN $VL $RUNENV
 
 # 7. images
 if has images; then
@@ -151,10 +156,28 @@ if has images; then
     else log "server $label failed"; tail -5 "$OUT/server-img-$label.log" >> "$OUT/progress.txt"; fi
     kill -INT $SPID 2>/dev/null; wait $SPID 2>/dev/null; sleep 5
   }
-  ENVV="X=1" img vl-full $UP -m $VL --mmproj $VLP
-  ENVV="X=1" img vl-256 $UP -m $VL --mmproj $VLP --image-max-tokens 256
-  ENVV="X=1" img gemma-npu $FK -m $GEM --mmproj $GEMP
-  ENVV="X=1" img gemma-cpu $UP -m $GEM --mmproj $GEMP
+  ENVV="$RUNENV" img $VLLABEL-full $BIN -m $VL --mmproj $VLP
+  ENVV="$RUNENV" img $VLLABEL-256 $BIN -m $VL --mmproj $VLP --image-max-tokens 256
+  if has images-gemma; then
+    ENVV="X=1" img gemma-npu $FK -m $GEM --mmproj $GEMP
+    ENVV="X=1" img gemma-cpu $UP -m $GEM --mmproj $GEMP
+  fi
+fi
+
+# 8. NPU quantization matrix for LFM3-1.7B: KLD vs the CPU Q8_0 reference, hellaswag, winogrande, speed
+if has quant-matrix; then
+  R=${KLD_REF:-$HOME/kld-lfm3-q8-cpu-4ch.bin}
+  for cfg in "q8-w8a8|$LFM8|X=1" "q8-w8a8-lm8|$LFM8|RKNPU_LMHEAD_W4=0" "q4-w4a4|$L/LFM3-1.7B-QAD-Q4_0.gguf|X=1" \
+             "q4-w8a8|$L/LFM3-1.7B-QAD-Q4_0.gguf|RKNPU_HYBRID=W8A8_STANDARD" "q8-hyb|$LFM8|RKNPU_HYBRID=W8A8_STANDARD,W4A4_HADAMARD"; do
+    IFS='|' read -r name m e <<< "$cfg"
+    f="$OUT/qm-$name.txt"; : > "$f"
+    log "quant-matrix $name"
+    env $e $PIN $BIN/llama-perplexity -m $m -f $W -c 512 --chunks 4 -t 4 --kl-divergence-base $R --kl-divergence 2>&1 | grep -E "^Mean +KLD|^Same top p|^Mean PPL\(Q\) " >> "$f"
+    env $e $PIN $BIN/llama-perplexity -m $m -c 2048 -t 4 --hellaswag --hellaswag-tasks 400 -f $D/hellaswag_val_full.txt 2>&1 | grep -E "^400\s" | sed "s/^/hellaswag /" >> "$f"
+    env $e $PIN $BIN/llama-perplexity -m $m -c 2048 -t 4 --winogrande --winogrande-tasks 500 -f $D/winogrande-debiased-eval.csv 2>&1 | grep -E "Final Winogrande" >> "$f"
+    env $e $PIN $BIN/llama-bench -m $m -p 512 -n 32 -r 2 -t 4 -o md 2>/dev/null | grep -E "pp512|tg32" >> "$f"
+    cat "$f" >> "$OUT/progress.txt"
+  done
 fi
 
 has tasks-gemma-npu && tasks gemma-npu $FK $GEM X=1
