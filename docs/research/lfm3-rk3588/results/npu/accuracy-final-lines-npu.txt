@@ -9,15 +9,16 @@ Mean PPL(Q)/PPL(base)         :   1.018032 ±   0.009488
 Mean PPL(Q)-PPL(base)         :   0.263746 ±   0.140215
 Mean    KLD:   0.030847 ±   0.001548
 Same top p: 91.863 ± 0.856 %
-task-lfm-npu-arc-c.txt: 2.10.106.421 I Final result: 26.7559 +/- 2.5644
-task-lfm-npu-arc-e.txt: 3.20.843.754 I Final result: 37.8000 +/- 2.1707
-task-lfm-npu-hellaswag.txt: 400	53.25000000%	[48.3527%, 58.0854%]
-task-lfm-npu-mmlu.txt: 6.06.303.648 I Final result: 32.4000 +/- 2.0951
-task-lfm-npu-truthfulqa.txt: 5.55.250.272 I Final result: 24.8000 +/- 1.9332
-task-lfm-npu-winogrande.txt: 1.47.311.215 I Final Winogrande score(500 tasks): 59.4000 +/- 2.1984
-task-vl-npu-arc-c.txt: 2.09.942.913 I Final result: 28.0936 +/- 2.6036
-task-vl-npu-arc-e.txt: 3.21.337.632 I Final result: 36.6000 +/- 2.1564
-task-vl-npu-hellaswag.txt: 400	36.75000000%	[32.1721%, 41.5799%]
-task-vl-npu-mmlu.txt: 6.06.112.235 I Final result: 28.2000 +/- 2.0144
-task-vl-npu-truthfulqa.txt: 5.54.771.432 I Final result: 25.0000 +/- 1.9384
-task-vl-npu-winogrande.txt: 1.47.310.347 I Final Winogrande score(500 tasks): 52.4000 +/- 2.2357
+# tasks re-run with NPU attention on unified caches (808946a, board at 2e74a29)
+task-lfm-npu-arc-c.txt: 2.10.314.593 I Final result: 26.0870 +/- 2.5437
+task-lfm-npu-arc-e.txt: 3.22.568.158 I Final result: 38.6000 +/- 2.1794
+task-lfm-npu-hellaswag.txt: 400	53.50000000%	[48.6020%, 58.3314%]
+task-lfm-npu-mmlu.txt: 6.07.042.203 I Final result: 32.2000 +/- 2.0917
+task-lfm-npu-truthfulqa.txt: 6.00.122.840 I Final result: 24.8000 +/- 1.9332
+task-lfm-npu-winogrande.txt: 1.48.242.338 I Final Winogrande score(500 tasks): 58.2000 +/- 2.2080
+task-vl-npu-arc-c.txt: 2.10.851.274 I Final result: 27.4247 +/- 2.5844
+task-vl-npu-arc-e.txt: 3.21.216.146 I Final result: 35.6000 +/- 2.1435
+task-vl-npu-hellaswag.txt: 400	36.25000000%	[31.6904%, 41.0711%]
+task-vl-npu-mmlu.txt: 6.06.971.315 I Final result: 29.4000 +/- 2.0395
+task-vl-npu-truthfulqa.txt: 5.58.744.907 I Final result: 25.0000 +/- 1.9384
+task-vl-npu-winogrande.txt: 1.48.295.119 I Final Winogrande score(500 tasks): 51.4000 +/- 2.2374

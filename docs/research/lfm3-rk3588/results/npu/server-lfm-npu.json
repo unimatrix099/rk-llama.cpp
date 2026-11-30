@@ -3,180 +3,180 @@
   "n": 1000,
   "task": "needle",
   "prompt_n": 824,
-  "prompt_tps": 200.04535008664587,
+  "prompt_tps": 207.41723007882106,
   "gen_n": 6,
-  "gen_tps": 14.568255189212497,
-  "wall_s": 4.5,
+  "gen_tps": 15.062736296675654,
+  "wall_s": 4.3,
   "needle_ok": true,
   "text": "ENWB-2186",
   "mem_mib": {
-   "VmHWM": 4479,
-   "VmRSS": 4479
+   "VmHWM": 4492,
+   "VmRSS": 4492
   }
  },
  {
   "n": 1000,
   "task": "summary",
   "prompt_n": 817,
-  "prompt_tps": 259.7414983937039,
+  "prompt_tps": 278.4731084279528,
   "gen_n": 256,
-  "gen_tps": 14.433481601980613,
-  "wall_s": 20.8,
+  "gen_tps": 14.997015593896814,
+  "wall_s": 19.9,
   "needle_ok": null,
-  "text": "- In December 1943, the War Office expanded a squadron into a regiment equipped with light tanks and reconnaissance vehicles; on 1\u202fApril\u202f1944 it became the **6th Airborne Armoured Reconnaissance Regiment**, comprising a Headquarters Squadron, Light Tank (\u2018A\u2019) Squadron, and a Reconnaissance Squadron.  \n- The regiment included two Tetrarch Mark\u202f1 CS variants: \u2018A\u2019 Squadron received most of them (\u224819 split among six troops), while the Light Tank Squadron also used Tetrarchs; later in May 1944 \u2018A\u2019 Squadron moved to Tarrant Rushton and the rest to RAF Brize Norton for Normandy airborne operations.  \n- On 6\u202fJune 1944, the division\u2019s first lift was intended for the 6th Airlanding Brigade (which included the regiment), but anti\u2011glider poles revealed that gliders were needed; thus the 3rd and 5th Parachute Brigades landed first to clear zones, allowing the 6th Brigade to land second.  \n- The Horsa and Hamilcar gliders of the 6th Airlanding Brigade landed at 21:00 on 6\u202fJune in a cleared zone; \u2018A\u2019 Squadron\u2019s",
+  "text": "- After training as an airborne unit, it participated in exercises for reconnaissance and attacks on enemy infantry and armour; on 13 Dec 1943 the War Office expanded the squadron into a regiment equipped with light tanks and recon vehicles like scout cars, redesignating it the 6th Airborne Armoured Reconnaissance Regiment on 1 Apr 1944.  \n- The regiment included a Headquarters Squadron (with two Tetrarch Mark\u202f1 CS variants), Light Tank Squadron \u201cA\u201d (mostly receiving the Tetrarchs and ~19 tanks split among six troops, some with 2\u2011pounders fitted with Littlejohn adaptors), and moved to RAF Brize Norton on 24 May 1944 after training exercises.  \n- On 6 June 1944 the regiment supported the British airborne landings in Normandy: the 5th Parachute Brigade (no gliders) cleared landing zones first, then the Horsa and Hamilcar gliders of the 3rd/5th Parachute Brigades landed at 21:00; the 6th Airborne Armoured Reconnaissance Squadron acted as a reconnaissance force to scout German positions.  \n- The Light Tank Squadron \u201cA\u201d lost two Tetrarch",
   "mem_mib": {
-   "VmHWM": 4479,
-   "VmRSS": 4479
+   "VmHWM": 4525,
+   "VmRSS": 4515
   }
  },
  {
   "n": 4000,
   "task": "needle",
   "prompt_n": 3322,
-  "prompt_tps": 231.5458578592812,
+  "prompt_tps": 274.19688458853386,
   "gen_n": 6,
-  "gen_tps": 11.507532830991167,
-  "wall_s": 14.8,
+  "gen_tps": 13.300383849077885,
+  "wall_s": 12.5,
   "needle_ok": true,
   "text": "DMUB-9313",
   "mem_mib": {
-   "VmHWM": 4480,
-   "VmRSS": 4480
+   "VmHWM": 4693,
+   "VmRSS": 4574
   }
  },
  {
   "n": 4000,
   "task": "summary",
   "prompt_n": 3315,
-  "prompt_tps": 237.88438331003167,
+  "prompt_tps": 282.6008657049144,
   "gen_n": 256,
-  "gen_tps": 11.415030963607224,
-  "wall_s": 36.3,
+  "gen_tps": 13.251297925657411,
+  "wall_s": 31.0,
   "needle_ok": null,
-  "text": "- Temple Beth Israel synagogue was built on a vacant plot at East 29th Avenue and University Street, costing $6 million (with $4M raised) by 2007; designed with energy-efficient features and facing east for tradition.\n- The new facility opened in June 2008, housing the synagogue, educational programs, and community centers, but sold its old building to Security First Child Development Center in 2009 for $815k, later converted into an educational center before being vacated due to economic conditions in 2011.\n- In 1997, the congregation purchased a property from University Street Christian Church ($500k) to plan a new facility; they considered renovating but chose to razed the church and built a new one designed by Mel Solomon & Associates with TBG Architects & Planners.\n- Construction began in 2003 after a $8M+ campaign, including land purchase (0.55 ha), and was completed by McKenzie Commercial Construction; it achieved LEED certification through sustainable practices like stormwater management and recycled materials.\n- Temple Beth Israel became the largest synagogue in Eugene as of 2011, with membership around 400 families, and is part of interfaith ministries advocating for LGBTQ+ rights. Rabbi Boris Dolin",
+  "text": "- Temple Beth Israel synagogue was built on a vacant plot at East 29th Avenue and University Street, costing $6 million (with $4M raised) and opened in 2008; it includes sanctuary, kitchen, banquet facilities, classrooms, housing the synagogue, Lane County Jewish Federation, and local family service.\n\n- The environmentally designed building used energy-efficient systems, faced east for tradition, and was made of concrete, steel, wood. It achieved LEED compliance with stormwater management, irrigation, recycled materials, and drought-tolerant plants; $1M more raised by 2007.\n\n- In 2008, the congregation participated in Banners Across America against torture; membership reached ~400 families (Talmud Torah ~200 students, pre-school ~40). The old building was sold to Security First Child Development Center for $815K in 2009 and converted into an educational center before being given up in 2011.\n\n- Harris stepped down as rabbi in 2011; Boris Dolin succeeded him (teacher/youth adviser at Temple Beth Israel, JTS graduate). As of 2011, it was the largest synagogue in Eugene, part of Community of Welcoming Congregations for LGBTQ inclusion.\n\n- NY 93 is",
   "mem_mib": {
-   "VmHWM": 4480,
-   "VmRSS": 4480
+   "VmHWM": 4708,
+   "VmRSS": 4573
   }
  },
  {
   "n": 8000,
   "task": "needle",
   "prompt_n": 6516,
-  "prompt_tps": 188.66025077047127,
+  "prompt_tps": 259.9738430246337,
   "gen_n": 6,
-  "gen_tps": 9.202798386933498,
-  "wall_s": 35.1,
+  "gen_tps": 11.59439109736274,
+  "wall_s": 25.5,
   "needle_ok": true,
   "text": "BCPP-2144",
   "mem_mib": {
-   "VmHWM": 4482,
-   "VmRSS": 4481
+   "VmHWM": 4875,
+   "VmRSS": 4676
   }
  },
  {
   "n": 8000,
   "task": "summary",
   "prompt_n": 6509,
-  "prompt_tps": 188.4546851893292,
-  "gen_n": 252,
-  "gen_tps": 9.163592877559102,
-  "wall_s": 61.9,
+  "prompt_tps": 259.570324775156,
+  "gen_n": 256,
+  "gen_tps": 11.587339663595447,
+  "wall_s": 47.1,
   "needle_ok": null,
-  "text": "- The 2003 Pacific typhoon season was slightly below average, with 31 tropical depressions and 21 named storms (14 becoming typhoons), affecting regions like the Philippines, Japan, China, and Korea.\n- Key storms included Typhoon Kujira (April), Typhoon Chan @-@ hom (May), Linfa (May), Nangka (June), Soudelor/Egay (June-July), Imbudo/Harurot (July-August), Koni/Gilas, and others.\n- Seasonal forecasts by University College London and City University of Hong Kong predicted near average activity; actual numbers showed below-average storms but above normal typhoon intensity in some areas.\n- Major impacts: Typhoon Imbudo caused $383 million damage in the Philippines and 78 deaths; Linfa triggered floods in Luzon, Japan, and displaced thousands. Maemi (September) was costliest with ~$4 billion damage in South Korea.\n- Music album \"Independiente\" by Ricardo Arjona debuted at #1 on charts, charted on Billboard 200 (#65), and won certifications globally; nominated for Latin Grammy Awards and Premios Lo Nuestro/Juventud.",
+  "text": "- The 2003 Pacific typhoon season was slightly below average, with 31 tropical depressions developing (21 named storms; 14 became typhoons). Notable storms included Typhoon Kujira (longest-lived), Imbudo (caused major damage in Philippines and China), Maemi (costliest in South Korea), and Lupit.\n\n- Ricardo Arjona's album \"Independiente\" debuted at number one on Latin Albums and Latin Pop Albums charts, remained top for five weeks, and reached #65 on Billboard 200. It was his fifth consecutive album to chart on the U.S. list; certified platinum (U.S.), gold/platinum (Mexico), double platinum (Venezuela), etc.\n\n- Critical reception: David Jeffries (Allmusic) praised Arjona's return to mainstream style after acoustic \"Poquita Ropa,\" highlighting producer Tommy Torres' influence. CMI described it as a dreamy, imaginative journey without problematic themes; nominated for Premios Juventud and Latin Grammy Awards.\n\n- Chart performance in Mexico: debuted #1 (Oct 9, 2011), fell to #2 then #3; Spain: peaked at #76, later re-entered. In 2011, it was the ",
   "mem_mib": {
-   "VmHWM": 4482,
-   "VmRSS": 4481
+   "VmHWM": 4899,
+   "VmRSS": 4674
   }
  },
  {
   "n": 16000,
   "task": "needle",
   "prompt_n": 13005,
-  "prompt_tps": 133.92539100395808,
+  "prompt_tps": 228.05146671813736,
   "gen_n": 6,
-  "gen_tps": 6.550718941403819,
-  "wall_s": 97.9,
+  "gen_tps": 9.283637403403752,
+  "wall_s": 57.6,
   "needle_ok": true,
   "text": "CTPB-3028",
   "mem_mib": {
-   "VmHWM": 4484,
-   "VmRSS": 4482
+   "VmHWM": 5091,
+   "VmRSS": 4698
   }
  },
  {
   "n": 16000,
   "task": "summary",
   "prompt_n": 12998,
-  "prompt_tps": 133.8348092127031,
+  "prompt_tps": 227.00541108736135,
   "gen_n": 256,
-  "gen_tps": 6.517232739019638,
-  "wall_s": 136.3,
+  "gen_tps": 9.27185740392356,
+  "wall_s": 84.8,
   "needle_ok": null,
-  "text": "- On May 19, the JTWC upgraded a system to Tropical Storm 03W and PAGASA classified it as Tropical Depression Batibot; by May 20, advisories were discontinued after convection decreased.\n\n- On July 9, PAGASA named a system \"Tropical Depression Falcon\" off the west coast of the Philippines; later in July, PAGASA issued advisories on \"Tropical Depression Ineng\" before it dissipated, causing about PHP 8 million in damage.\n\n- The monsoon trough spawned a tropical depression north of Luzon on August 18 as \"Lakay\"; PAGASA briefly classified it as a storm on August 19 and ended advisories the next day; it spread rainfall across China.\n\n- On September 5, former Hurricane Jimena crossed the International Date Line into the basin but dissipated quickly. Later in September, a disturbance east of the Philippines became \"Tropical Depression Quiel\" but dissipated without intensifying.\n\n- In October, JTWC classified Tropical Depression 18W off Luzon; it moved slowly and dissipated near southern China on Oct 10. Other depressions included one southeast of Taiwan (heavy rainfall in Ilan County) and another northeastward toward Japan that dissipated after",
+  "text": "- On May 19, the JTWC upgraded a system to Tropical Storm 03W and PAGASA classified it as Tropical Depression Batibot; by May 20, advisories were discontinued after convection decreased.\n\n- On July 9, PAGASA named a system \"Tropical Depression Falcon\" off the west coast of the Philippines; later in July, PAGASA issued brief advisories on \"Tropical Depression Ineng\" before it dissipated, causing about PHP 8 million (~$145,000) damage.\n\n- The monsoon trough spawned a tropical depression north of Luzon on August 18 as \"Lakay\"; PAGASA briefly classified it as a storm on August 19 and ended advisories the next day; it spread rainfall across China reaching 82 mm in Xiamen and Fujuan.\n\n- On September 5, former Hurricane Jimena crossed the International Date Line into the basin but dissipated quickly. Later, a disturbance east of the Philippines became \"Tropical Depression Quiel\" on September 15, moved westward without intensifying, and caused about PHP 8 million damage before dissipating on September 19.\n\n- In October, JTWC classified Tropical Depression 18W off Luzon; it dissipated near southern",
   "mem_mib": {
-   "VmHWM": 4485,
-   "VmRSS": 4483
+   "VmHWM": 5093,
+   "VmRSS": 4694
   }
  },
  {
   "n": 30000,
   "task": "needle",
   "prompt_n": 24939,
-  "prompt_tps": 87.33067167907394,
+  "prompt_tps": 183.01577233580582,
   "gen_n": 6,
-  "gen_tps": 4.27371248000971,
-  "wall_s": 286.9,
+  "gen_tps": 6.769994841263931,
+  "wall_s": 137.1,
   "needle_ok": true,
   "text": "WWUB-7499",
   "mem_mib": {
-   "VmHWM": 4668,
-   "VmRSS": 4668
+   "VmHWM": 5892,
+   "VmRSS": 5207
   }
  },
  {
   "n": 30000,
   "task": "summary",
   "prompt_n": 24932,
-  "prompt_tps": 87.30193771188827,
+  "prompt_tps": 182.3182520409432,
   "gen_n": 256,
-  "gen_tps": 4.264619470931309,
-  "wall_s": 345.4,
+  "gen_tps": 6.746418326510455,
+  "wall_s": 174.6,
   "needle_ok": null,
-  "text": "- The Battle of D\u00fcrenstein (November 11, 1805) was a significant engagement during the Napoleonic Wars where Russian and Austrian forces under Kutuzov trapped and defeated French troops commanded by \u00c9douard Mortier, leading to French losses and the eventual withdrawal from the war.\n\n- Brock Lesnar is an American-Canadian professional wrestler, mixed martial artist, and former NFL player who has held multiple world championships in WWE (including four-time WWE Champion) and UFC (Undisputed Heavyweight Champion), known for his F @-@ 5 finishing move.\n\n- Oxaziridine is a three-membered heterocycle containing oxygen, nitrogen, and carbon, used as intermediates in the industrial production of hydrazine and specialized reagents in organic chemistry for various oxidations and reactions. It can undergo rearrangements, cycloadditions with heterocumulenes, and serve as precursors to amides.\n\n- The text discusses historical events such as Napoleon's rise and fall, the War of the Third Coalition, and the Battle of D\u00fcrenstein, including details on troop movements, strategies, casualties, and aftermath. It also mentions other battles like Ulm and Austerlitz.\n\n- Various tropical cyclones (typhoons) in the",
+  "text": "- Brock Lesnar is an American-Canadian professional wrestler, mixed martial artist, former amateur wrestler and football player; he has multiple world championships (WWE, UFC, IWGP) and was a four-time WWE Champion.\n- He was born in Webster, South Dakota on July 12, 1977, raised on a dairy farm, and attended Bismarck State College and University of Minnesota before joining the National Guard at age 17 due to colorblindness concerns.\n- Lesnar debuted on WWF television in March 2002 after signing with World Wrestling Federation (WWF) and was sent to its developmental territory Ohio Valley Wrestling where he formed a tag team \"The Minnesota Stretching Crew\" with Shelton Benjamin.\n- He won the WWE Undisputed Championship at SummerSlam in July 2002, defeating The Rock; later lost it to Big Show at Survivor Series but regained it against Kurt Angle and Rey Mysterio before turning heel after a steel cage match at SmackDown! in August 2003.\n- After retiring from MMA due to diverticulitis in 2011, he returned to professional wrestling in April 2012 and headlined events like WrestleMania XIX, Wrestle",
   "mem_mib": {
-   "VmHWM": 4672,
-   "VmRSS": 4668
+   "VmHWM": 5916,
+   "VmRSS": 5907
   }
  },
  {
   "n": 40000,
   "task": "needle",
   "prompt_n": 32772,
-  "prompt_tps": 71.06287489951814,
+  "prompt_tps": 160.01225022382894,
   "gen_n": 6,
-  "gen_tps": 3.485019990074663,
-  "wall_s": 462.8,
+  "gen_tps": 5.746399880474883,
+  "wall_s": 205.9,
   "needle_ok": true,
   "text": "HBTE-5744",
   "mem_mib": {
-   "VmHWM": 4968,
-   "VmRSS": 4968
+   "VmHWM": 6820,
+   "VmRSS": 6820
   }
  },
  {
   "n": 40000,
   "task": "summary",
   "prompt_n": 32765,
-  "prompt_tps": 71.04534320445188,
+  "prompt_tps": 160.07515544426155,
   "gen_n": 256,
-  "gen_tps": 3.4789716830941666,
-  "wall_s": 534.5,
+  "gen_tps": 5.735079280386541,
+  "wall_s": 249.2,
   "needle_ok": null,
-  "text": "- The North Korean forces attempted frontal assaults and flanking maneuvers along the Pusan Perimeter, but were repeatedly repelled by well-equipped UN troops with ample reserves due to superior logistics.\n- Key battles included Masan, Komam @-@ ni, Battle Mountain, Naktong Bulge, Taegu (Bowling Alley), and Pohang, where North Korean divisions like the 6th, 7th, 4th, and others were largely destroyed or forced back with heavy casualties.\n- On September 1, a North Korean offensive aimed to break through UN lines and capture Yongsan, but was repulsed; Task Force Manchu held positions along Naktong River until they were overwhelmed by US forces and air support.\n- The UN counteroffensive at Inchon collapsed the North Korean line, leading to their withdrawal from Pusan Perimeter and rapid retreat northward after being cut off.\n- Aftermath: Most North Korean troops were killed, captured, or deserted; only a few hundred returned. The US 2nd Infantry Division suffered significant casualties (120 killed, 563 wounded), while the 1st Provisional Marine Brigade also lost many. The battle highlighted the failure of North Korea's",
+  "text": "- The North Korean forces attempted frontal assaults on the Pusan Perimeter, but UN logistical superiority and repeated repulsions led to their defeat, especially after the US Navy's support prevented flanking maneuvers.\n- Key battles like Masan, Naktong Bulge (including Agok and Hill 209), Taegu, and Pohang saw North Korean divisions repelled by well-equipped UN forces, causing significant casualties and strategic setbacks for NK troops.\n- On September 1, the US 25th Infantry Division's 35th Regiment faced intense fighting at Nam River near Masan, with US units holding key positions; North Koreans crossed the Naktong River under cover of darkness but were repelled by artillery and infantry attacks.\n- The NK 9th Division's Task Force Manchu aimed to cut supply lines to Taegu, but underestimated the strength of US 2nd Infantry Division (replaced from 24th) and suffered heavy losses, including the destruction of A Company at Agok and B Company on Hill 209.\n- After initial gains, North Korean advances were halted by air strikes, artillery barrages, and fierce resistance; by September 8, they lost most offensive strength, leading to a US counter",
   "mem_mib": {
-   "VmHWM": 4973,
-   "VmRSS": 4968
+   "VmHWM": 6825,
+   "VmRSS": 6808
   }
  }
 ]

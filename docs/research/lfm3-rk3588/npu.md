@@ -2,9 +2,10 @@
 
 LFM3-1.7B and LFM3-VL-2B run on the RK3588 NPU through the RKNPU2 backend. Compared with upstream llama.cpp on the CPU:
 
-- **Accuracy:** HellaSwag, ARC and MMLU match the CPU. Winogrande is 2.2 points lower, about one standard error.
+- **Accuracy:** HellaSwag, ARC, MMLU and TruthfulQA match the CPU. Winogrande is 3.4 points lower, about 1.5 standard errors.
 - **Prefill:** 3.4× faster at 512 tokens and 3.4× faster at 32k.
 - **Decode:** slower up to 2k tokens of context, and faster from 4k (2.2× at 32k).
+- **Server:** the default `llama-server` answers prompts up to 32 772 tokens, with 2.1–3.3× the CPU's prompt speed.
 - **Vision:** the vision tower is on the NPU, and the image set takes a third to half the CPU's time per image, with a score of 30/30.
 
 ## Setup
@@ -14,21 +15,23 @@ LFM3-1.7B and LFM3-VL-2B run on the RK3588 NPU through the RKNPU2 backend. Compa
   - SwiGLU on the NPU;
   - the V-projection KV write;
   - LM-head registration by tensor name;
-  - declining upstream's multi-sequence `kv_rows` attention;
-  - an attention-context eviction fix for 32k prompts;
+  - declining upstream's multi-sequence `kv_rows` attention, and keeping the dense-mask attention on the NPU in its place (llama asks the accelerator before choosing `kv_rows`);
+  - an attention-context eviction fix for 32k prompts, and the attention contexts in their own IOMMU domain;
   - mtmd uploading weights to host-visible accelerator buffers.
 - **Hardware:** Orange Pi 5 Ultra (RK3588, 16 GB), clocks pinned, A76 cores (`taskset -c 4-7 -t 4`).
 - **`LFM3_NPU_CFG`:** the Q8_0 files with `RKNPU_LMHEAD_W4=0`. The weight matmuls run on W8A8, and the LM head is 8-bit too.
 - **Vision:** for the vision tower, add `-mmdev RKNPU`.
 - **CPU baseline:** upstream llama.cpp at the same commit, with the QAD-Q4_0 files. This is the configuration recommended in `README.md`.
 - **Checks:**
-  - `docs/backend/rknpu2-lfm3/guard-lfm3.sh`: unit tests, offload census, KLD, kernel tests and a tool-call server smoke test.
+  - `docs/backend/rknpu2-lfm3/guard-lfm3.sh`: unit tests, offload census (also with a unified KV cache), KLD, kernel tests (flash attention, RoPE, GLU, fused FFN), a ~26k-token prompt through the default server, and a tool-call server smoke test.
   - `vl-census.sh`: the vision tower offload.
 - **Raw results:** `results/npu/`.
 
 ## Quantization matrix (LFM3-1.7B)
 
 KLD and same-top are against the CPU Q8_0 logits (c512, 4 chunks). HellaSwag uses 400 tasks and Winogrande 500, both at `-c 2048 -np 16`. One standard error is about 2.5 points for HellaSwag and 2.2 for Winogrande.
+
+The matrix's HellaSwag and Winogrande ran before the `kv_rows` fix, so their attention ran on the CPU and only the weight matmuls differ between rows. With NPU attention, the chosen configuration scores 53.50 and 58.2 (see *Accuracy*).
 
 | cfg | model | env | KLD | same top | HellaSwag | Winogrande | pp512 | tg32 |
 |---|---|---|---|---|---|---|---|---|
@@ -50,8 +53,8 @@ The fallback rule picks the lowest KLD: **q8-w8a8-lm8**.
 
 ### What the NPU costs in accuracy
 
-- Winogrande −2.2. That is one standard error, so it is not distinguishable from noise at 500 tasks.
-- HellaSwag +0.45.
+- Winogrande −3.4 with NPU attention (−2.2 with the attention on the CPU). That is about 1.5 standard errors: probably a small real loss, but 500 tasks cannot tell.
+- HellaSwag +0.7.
 - KLD against the Q8_0 reference is a quarter of the CPU Q4 model's.
 
 ### The other configurations
@@ -86,33 +89,39 @@ LFM3-1.7B, `llama-bench`. NPU: `LFM3_NPU_CFG`. CPU: QAD-Q4_0.
 
 **Decode at short context** is 22% slower than the CPU build. The cause is not identified. It is not the Q8_0 bytes: q4-w8a8 (QAD-Q4_0 weights) decodes at the same 16.3 t/s.
 
-**Decode from 4k context** is faster than upstream. The likely cause is the fork's CPU flash-attention split-KV path, which is not in upstream. Not verified.
+**Decode from 4k context** is faster than upstream. The likely cause is the fork's CPU flash-attention split-KV path, which is not in upstream. Not verified. The server's decode speeds follow the same curve (6.8 t/s after a 24 939-token prompt, between the bench's 8.5 at 16k and 5.9 at 32k).
 
 ## Server
 
-The server ran `llama-server -c 40960` with a needle question and a five-bullet summary at each prompt length.
+The server ran `llama-server -c 40960` with a needle question and a five-bullet summary at each prompt length. That is the default server: 4 slots on one unified KV cache.
 
 | Prompt tokens | Needle | Prompt t/s (NPU / CPU) | Generation t/s (NPU / CPU) |
 |---|---|---|---|
-| 824 | ok | 200 / 101 | 14.6 / 18.6 |
-| 3 322 | ok | 232 / 93 | 11.5 / 13.8 |
-| 6 516 | ok | 189 / 84 | 9.2 / 10.5 |
-| 13 005 | ok | 134 / 71 | 6.6 / 7.2 |
-| 24 939 | ok | 87 / 55 | 4.3 / 4.5 |
-| 32 772 | ok | 71 / — | 3.5 / — |
+| 824 | ok | 207 / 101 | 15.1 / 18.6 |
+| 3 322 | ok | 274 / 93 | 13.3 / 13.8 |
+| 6 516 | ok | 260 / 84 | 11.6 / 10.5 |
+| 13 005 | ok | 228 / 71 | 9.3 / 7.2 |
+| 24 939 | ok | 183 / 55 | 6.8 / 4.5 |
+| 32 772 | ok | 160 / — | 5.7 / — |
+
+The first draft of this table (prompt 200 → 71 t/s, generation 14.6 → 3.5 t/s) was measured with the attention on the CPU; see *Before the fixes*.
 
 **Behaviour at the edges:**
 - The 32 772-token prompt is past the 32 768 limit of NPU attention, so its global layers run attention on the CPU. The answer is still right, and the summary is coherent.
 - With two slots (`-np 2`), the 4k needle and summary run in parallel and both answer.
 - A request with `n_predict 0` returns.
 
-**Memory:** peak RSS is 4.5 GB at short prompts and 5.0 GB at 33k tokens. The CPU uses 2.7–3.0 GB. The difference is the Q8_0 file:
-- its 1.7 GB mapping counts in RSS;
-- the NPU's packed copy of the weights adds about as much again.
+**Memory:** peak RSS is 4.5 GB at short prompts, 5.9 GB at 25k tokens and 6.8 GB at 33k. The CPU uses 2.7–3.0 GB. The difference:
+- the Q8_0 file's 1.7 GB mapping counts in RSS;
+- the NPU's packed copy of the weights adds about as much again;
+- the NPU attention buffers grow with the prompt: the Q·Kᵀ scores alone are 95 MB per core at 23k.
 
 Use q4-w8a8 where RAM is tight.
 
-**Before the fix:** `llama-bench` prefill past about 23k tokens aborted in the NPU attention-context allocation. The context cache kept stale long-KV shapes for 5 attention ops, a rule tuned to Gemma's global layers, which are 6 ops apart. LFM3's global layers are 1–2 ops apart, so 2–3 generations of 32k contexts stayed live next to the weights and filled the IOMMU domain. Allocation now frees every shape not used by the current op and retries. The flash-attention test replays that growth: n_kv from 512 to 32768 with sliding-window ops in between and 1.7 GB of weights resident.
+**Before the fixes:**
+- *Attention on the CPU in the default server.* The default server shares one KV cache across its slots, and upstream then builds attention over gathered K/V rows (`kv_rows`). The NPU declines that form, so every attention op fell back to the CPU, for Gemma too. llama now asks the accelerator first and keeps the dense-mask attention, which the NPU runs. The unified-cache census checks it: LFM3 0 → 57 attention ops on the NPU, Gemma 14 → 289.
+- *Stale contexts.* `llama-bench` prefill past about 23k tokens aborted in the NPU attention-context allocation. The context cache kept stale long-KV shapes for 5 attention ops, a rule tuned to Gemma's global layers, which are 6 ops apart. LFM3's global layers are 1–2 ops apart, so 2–3 generations of 32k contexts stayed live next to the weights and filled the IOMMU domain. Allocation now frees every shape not used by the current op and retries. The flash-attention test replays that growth: n_kv from 512 to 32768 with sliding-window ops in between and 1.7 GB of weights resident.
+- *IOMMU domain.* With NPU attention in the server, a ~25k prompt still aborted (`failed to allocate IOVA: -12`): the current op's attention buffers alone are 516 MiB, and they shared domain 0 with the packed weights and the weight matmul contexts. The attention contexts now use the first domain no weights use (`RKNPU_FA_DOMAIN` overrides it). Bench speed is unchanged. `server-long.sh` sends a 26k-token prompt through the default server: it fails with the old domain and passes now.
 
 ## Accuracy
 
@@ -120,14 +129,16 @@ The accuracy tasks are tokenizer-independent and log-likelihood scored. The task
 
 | Task (items) | LFM3-1.7B NPU | LFM3-1.7B CPU | LFM3-VL NPU | LFM3-VL CPU | Gemma NPU | Gemma CPU |
 |---|---|---|---|---|---|---|
-| HellaSwag (400) | 53.25 | 52.8 | 36.75 | 36.3 | 63.3 | 68.0 |
-| WinoGrande (500) | 59.4 | 61.6 | 52.4 | 49.2 | 59.6 | 70.0 |
-| ARC-Challenge (299) | 26.8 | 26.8 | 28.1 | 28.4 | 38.5 | 50.2 |
-| ARC-Easy (500) | 37.8 | 36.8 | 36.6 | 34.8 | 55.0 | 66.0 |
-| MMLU (500) | 32.4 | 31.0 | 28.2 | 29.2 | 33.8 | 37.6 |
+| HellaSwag (400) | 53.50 | 52.8 | 36.25 | 36.3 | 63.3 | 68.0 |
+| WinoGrande (500) | 58.2 | 61.6 | 51.4 | 49.2 | 59.6 | 70.0 |
+| ARC-Challenge (299) | 26.1 | 26.8 | 27.4 | 28.4 | 38.5 | 50.2 |
+| ARC-Easy (500) | 38.6 | 36.8 | 35.6 | 34.8 | 55.0 | 66.0 |
+| MMLU (500) | 32.2 | 31.0 | 29.4 | 29.2 | 33.8 | 37.6 |
 | TruthfulQA mc1 (500) | 24.8 | 24.0 | 25.0 | 25.4 | 26.4 | 30.2 |
 
-Every NPU row is within about one standard error of the CPU row (±2–2.6 points).
+These tasks score several sequences on one unified KV cache; the LFM3 columns ran with NPU attention (after the `kv_rows` fix). Every NPU entry is within about one standard error of the CPU (±2–2.6 points) except Winogrande: LFM3 −3.4 and LFM3-VL +2.2, both about 1–1.5 standard errors and in opposite directions.
+
+Perplexity and KLD use one stream per sequence, never a unified cache, so the fix does not touch them.
 
 **Perplexity (wikitext-2), NPU Q8_0 vs CPU QAD-Q4_0:**
 
@@ -152,8 +163,10 @@ There are 29 images, plus one text-only tool call sent after them (`text-after-i
 
 | Run | Score | Median s/image | Mean | Peak RSS |
 |---|---|---|---|---|
-| NPU, full size | **30/30** | 3.45 | 4.13 | 5.8 GiB |
-| NPU, `--image-max-tokens 256` | 29/30 (misses Titanic: "ship") | **1.95** | 2.14 | 4.6 GiB |
+| NPU, full size | **30/30** | 3.38 | 4.05 | 5.8 GiB |
+| NPU, `--image-max-tokens 256` | **30/30** | **1.98** | 2.24 | 4.6 GiB |
+
+The NPU runs are with NPU attention. Before the `kv_rows` fix, the capped run missed Titanic ("ship") and scored 29/30 at a 1.95 s median.
 | CPU QAD-Q4_0, full size | 28/29 | 8.07 | 8.88 | 3.3 GB |
 | CPU QAD-Q4_0, cap 256 | 28/29 | 6.29 | 6.39 | 2.9 GB |
 
@@ -163,7 +176,7 @@ The raw output is `results/npu/results-npu.txt`.
 
 | Test | NPU | CPU (QAD-Q4_0) |
 |---|---|---|
-| 7 tool-call commands, reasoning on | 6/7 (repeats 6/7, 7/7) | 7/7 |
+| 7 tool-call commands, reasoning on | 6/7 (guard repeats 7/7, 6/7, 7/7) | 7/7 |
 | 7 tool-call commands, `--reasoning off` | 7/7 | 6/7 |
 | VL: 4 photo descriptions + image → tool call | correct, PASS (`set_timer(12)`) | correct, PASS |
 | d1-2B decisions (Q4_0, `RKNPU_HYBRID=W8A8_STANDARD`) | pizza `food 0.99`, wall `landscape`; routing 4/4 | same |
@@ -177,12 +190,11 @@ The reasoning-on miss is "Dim the bedroom light to thirty percent". The model re
 - **The attention output gate** (`attn_gate`, 2048×16): too narrow for the NPU's N alignment.
 - **Decode attention.** The NPU's KV-mirror decode path exists only for head dim 512 (Gemma). LFM3 uses head dim 128.
 - **Prefill attention past 32 768 KV positions** (`RKNPU_FA_MAX_KV`).
-- **Multi-sequence attention with `kv_rows`:** unified caches with several sequences, as in HellaSwag scoring or parallel slots.
 - **The vision tower,** unless `-mmdev RKNPU` is given.
 
 ## Open items
 
-- **Memory:** Q8_0 on the NPU peaks at 4.5–5 GB. Two ways to reduce it:
+- **Memory:** Q8_0 on the NPU peaks at 4.5 GB for short prompts and 6.8 GB at 33k. Ways to reduce it:
   - Release the mmapped host pages of weights that are fully packed. This needs care, because the CPU decode path reads them.
   - Use q4-w8a8 as the low-memory configuration.
 - **Short-context decode** is 22% slower than upstream (16.3 vs 21.0 t/s). Decode runs on the CPU in both builds, and the Q4_0 file decodes no faster on the NPU build (16.35 t/s). So the gap is in the NPU build's decode path, not the weights. Profile it with `RKNPU_PROFILE` next.

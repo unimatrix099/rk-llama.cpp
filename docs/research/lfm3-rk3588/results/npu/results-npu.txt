@@ -1,49 +1,49 @@
 ######## LFM3-1.7B: tool calling
-== text up after 6s, RSS 3907 MiB
-[text-tools] PASS  8.55s | 'Turn on the kitchen lights.' -> set_light({"room":"kitchen","state":"on"}) | prompt 325 tok 2.40s (135.4 t/s), gen 91 tok (14.7 t/s)
-[text-tools] PASS  5.13s | 'Set a timer for ten minutes for the pasta.' -> set_timer({"minutes":10,"label":"pasta"}) | prompt 19 tok 0.17s (111.0 t/s), gen 76 tok (15.1 t/s)
-[text-tools] PASS  5.95s | "What's the weather going to be like in Bucharest tomorrow?" -> get_weather({"city":"Bucharest","day":"tomorrow"}) | prompt 22 tok 0.39s (55.9 t/s), gen 85 tok (15.1 t/s)
-[text-tools] FAIL 13.38s | 'Dim the bedroom light to thirty percent.' -> NO CALL, text: '' | prompt 17 tok 0.17s (101.8 t/s), gen 200 tok (15.1 t/s)
-[text-tools] PASS  3.85s | 'Play some jazz.' -> play_music({"query":"jazz"}) | prompt 13 tok 0.16s (82.5 t/s), gen 57 tok (15.2 t/s)
-[text-tools] PASS  7.05s | 'Switch off the lights in the living room.' -> set_light({"room":"living room","state":"off"}) | prompt 18 tok 0.17s (106.2 t/s), gen 105 tok (15.1 t/s)
-[text-tools] PASS  4.79s | 'How many minutes are there in two hours?' -> text: 'There are **120 minutes** in two hours (2 × 60 = 120).' | prompt 18 tok 0.17s (106.3 t/s), gen 71 tok (15.2 t/s)
+== text up after 33s, RSS 3906 MiB
+[text-tools] PASS  8.42s | 'Turn on the kitchen lights.' -> set_light({"room":"kitchen","state":"on"}) | prompt 325 tok 2.39s (136.1 t/s), gen 91 tok (15.0 t/s)
+[text-tools] PASS  5.02s | 'Set a timer for ten minutes for the pasta.' -> set_timer({"minutes":10,"label":"pasta"}) | prompt 19 tok 0.17s (113.5 t/s), gen 76 tok (15.5 t/s)
+[text-tools] PASS  5.24s | "What's the weather going to be like in Bucharest tomorrow?" -> get_weather({"city":"Bucharest","day":"tomorrow"}) | prompt 22 tok 0.38s (57.3 t/s), gen 76 tok (15.5 t/s)
+[text-tools] FAIL 13.08s | 'Dim the bedroom light to thirty percent.' -> NO CALL, text: '' | prompt 17 tok 0.16s (104.7 t/s), gen 200 tok (15.4 t/s)
+[text-tools] PASS  3.45s | 'Play some jazz.' -> play_music({"query":"jazz"}) | prompt 13 tok 0.15s (84.3 t/s), gen 52 tok (15.5 t/s)
+[text-tools] PASS  5.86s | 'Switch off the lights in the living room.' -> set_light({"room":"living room","state":"off"}) | prompt 18 tok 0.16s (109.7 t/s), gen 89 tok (15.5 t/s)
+[text-tools] PASS  4.56s | 'How many minutes are there in two hours?' -> text: 'There are **120 minutes** in two hours (2 × 60 = 120).' | prompt 18 tok 0.16s (109.5 t/s), gen 69 tok (15.5 t/s)
 [text-tools] tool-call score: 6/7
-== RSS now 3979 MiB
-== peak RSS: VmHWM:	 4074692 kB
+== RSS now 3971 MiB
+== peak RSS: VmHWM:	 4066732 kB
 ######## LFM3-1.7B: tool calling, --reasoning off
-== textnr up after 6s, RSS 3907 MiB
-[text-tools] PASS  4.30s | 'Turn on the kitchen lights.' -> set_light({"room":"kitchen","state":"on"}) | prompt 326 tok 2.43s (134.1 t/s), gen 26 tok (13.5 t/s)
-[text-tools] PASS  1.75s | 'Set a timer for ten minutes for the pasta.' -> set_timer({"minutes":10,"label":"pasta"}) | prompt 20 tok 0.17s (115.9 t/s), gen 25 tok (15.3 t/s)
-[text-tools] PASS  2.17s | "What's the weather going to be like in Bucharest tomorrow?" -> get_weather({"city":"Bucharest","day":"tomorrow"}) | prompt 23 tok 0.39s (58.5 t/s), gen 28 tok (15.2 t/s)
-[text-tools] PASS  2.40s | 'Dim the bedroom light to thirty percent.' -> set_light({"room":"bedroom","state":"on","brightness":30}) | prompt 18 tok 0.17s (106.9 t/s), gen 35 tok (15.3 t/s)
-[text-tools] PASS  1.34s | 'Play some jazz.' -> play_music({"query":"jazz"}) | prompt 14 tok 0.16s (88.0 t/s), gen 19 tok (15.3 t/s)
-[text-tools] PASS  1.82s | 'Switch off the lights in the living room.' -> set_light({"room":"living room","state":"off"}) | prompt 19 tok 0.17s (111.4 t/s), gen 26 tok (15.2 t/s)
-[text-tools] PASS  2.08s | 'How many minutes are there in two hours?' -> text: 'There are 120 minutes in two hours.\n\nThis is a simple conversion: 2 hours × 60 minutes/hour = 120 minutes.' | prompt 19 tok 0.17s (111.4 t/s), gen 30 tok (15.2 t/s)
+== textnr up after 5s, RSS 3906 MiB
+[text-tools] PASS  4.22s | 'Turn on the kitchen lights.' -> set_light({"room":"kitchen","state":"on"}) | prompt 326 tok 2.37s (137.4 t/s), gen 26 tok (13.7 t/s)
+[text-tools] PASS  1.72s | 'Set a timer for ten minutes for the pasta.' -> set_timer({"minutes":10,"label":"pasta"}) | prompt 20 tok 0.17s (119.7 t/s), gen 25 tok (15.5 t/s)
+[text-tools] PASS  2.14s | "What's the weather going to be like in Bucharest tomorrow?" -> get_weather({"city":"Bucharest","day":"tomorrow"}) | prompt 23 tok 0.39s (59.7 t/s), gen 28 tok (15.4 t/s)
+[text-tools] PASS  2.37s | 'Dim the bedroom light to thirty percent.' -> set_light({"room":"bedroom","state":"on","brightness":30}) | prompt 18 tok 0.16s (109.9 t/s), gen 35 tok (15.5 t/s)
+[text-tools] PASS  1.32s | 'Play some jazz.' -> play_music({"query":"jazz"}) | prompt 14 tok 0.16s (90.0 t/s), gen 19 tok (15.5 t/s)
+[text-tools] PASS  1.79s | 'Switch off the lights in the living room.' -> set_light({"room":"living room","state":"off"}) | prompt 19 tok 0.17s (114.6 t/s), gen 26 tok (15.5 t/s)
+[text-tools] PASS  0.88s | 'How many minutes are there in two hours?' -> text: 'Two hours contain 120 minutes. \n\n120 minutes.' | prompt 19 tok 0.17s (114.7 t/s), gen 12 tok (15.5 t/s)
 [text-tools] tool-call score: 7/7
-== peak RSS: VmHWM:	 4074688 kB
+== peak RSS: VmHWM:	 4066744 kB
 ######## LFM3-VL-2B: images
-== vl up after 6s, RSS 4115 MiB
-[vision] pizza: 15.92s total | prompt 692 tok 12.94s (53.5 t/s), gen 44 tok (14.9 t/s)
-         -> A small, personal-sized pizza with a thick, charred crust is topped with red sauce, melted white cheese, and fresh green basil leaves. The pizza sits on a clear glass plate against a plain white background.
-[vision] wall:  8.37s total | prompt 529 tok 6.67s (79.3 t/s), gen 26 tok (15.1 t/s)
-         -> The photo was likely taken at the Great Wall of China, specifically in a rural area with lush green vegetation and hills.
-[vision] moon: 10.74s total | prompt 661 tok 9.47s (69.8 t/s), gen 19 tok (14.9 t/s)
-         -> An astronaut floating in space, holding a green bottle, with Earth visible in the background.
-[vision] cats:  8.25s total | prompt 326 tok 3.58s (90.9 t/s), gen 72 tok (15.3 t/s)
-         -> There are no animals visible in this image. The picture shows a vintage New York Times newspaper from July 21, 1969, featuring the headline "MEN WALK ON MOON" along with an accompanying black-and-white photograph of astronauts on the lunar surface. The focus is entirely on the space exploration news
-[vision-tool] PASS 13.33s -> set_timer({"minutes":12,"label":"pizza baking"}) | prompt 1015 tok 11.51s (88.2 t/s), gen 26 tok (14.4 t/s)
-== RSS now 5392 MiB
-== peak RSS: VmHWM:	 5562464 kB
+== vl up after 6s, RSS 4114 MiB
+[vision] pizza: 15.68s total | prompt 692 tok 12.76s (54.2 t/s), gen 44 tok (15.2 t/s)
+         -> A small, personal-sized pizza with a thick, charred crust is topped with red sauce, melted white cheese, and fresh green basil leaves. The pizza sits on a plate against a plain, light-colored background.
+[vision] wall:  7.96s total | prompt 529 tok 6.54s (80.8 t/s), gen 22 tok (15.3 t/s)
+         -> The photo was likely taken at the Great Wall of China, which stretches across several provinces in the country.
+[vision] moon: 10.74s total | prompt 661 tok 9.30s (71.1 t/s), gen 22 tok (15.2 t/s)
+         -> An astronaut relaxing on the moon's surface, holding a green bottle and looking at Earth in the background.
+[vision] cats:  7.98s total | prompt 326 tok 3.56s (91.6 t/s), gen 69 tok (15.4 t/s)
+         -> There are no animals visible in this image. The picture shows a vintage New York Times newspaper from July 21, 1969, featuring the headline "MEN WALK ON MOON" along with an accompanying photograph of astronauts on the lunar surface. The focus is entirely on the space exploration news, not any animal
+[vision-tool] PASS 13.01s -> set_timer({"minutes":12,"label":"pizza baking"}) | prompt 1015 tok 11.24s (90.3 t/s), gen 26 tok (14.8 t/s)
+== RSS now 5435 MiB
+== peak RSS: VmHWM:	 5603980 kB
 ######## d1-2B: decisions
-== d1 up after 24s, RSS 3339 MiB
-[decision] pizza:  3.41s -> {'food': 0.99, 'kind': 'food', 'count': 'zero', 'appeal': 2.0}
-[decision] wall:  2.10s -> {'food': 0.02, 'kind': 'landscape', 'count': 'zero', 'appeal': 0.0}
+== d1 up after 24s, RSS 3338 MiB
+[decision] pizza:  3.36s -> {'food': 0.99, 'kind': 'food', 'count': 'zero', 'appeal': 2.0}
+[decision] wall:  2.09s -> {'food': 0.02, 'kind': 'landscape', 'count': 'zero', 'appeal': 0.0}
 [decision] moon:  2.07s -> {'food': 0.1, 'kind': 'space', 'count': 'zero', 'appeal': 0.0}
 [decision] cats:  2.25s -> {'food': 0.02, 'kind': 'space', 'count': 'zero', 'appeal': 0.0}
-[decision] 'Turn the heating up in the bedroom':    446 ms -> climate (1.00)
-[decision] 'Is it going to rain in Cluj tomorrow?':    221 ms -> weather (1.00)
-[decision] 'Play the radio':    209 ms -> media (0.98)
-[decision] 'Remind me to call mom at 5':    209 ms -> reminder (1.00)
+[decision] 'Turn the heating up in the bedroom':    438 ms -> climate (1.00)
+[decision] 'Is it going to rain in Cluj tomorrow?':    219 ms -> weather (1.00)
+[decision] 'Play the radio':    207 ms -> media (0.98)
+[decision] 'Remind me to call mom at 5':    207 ms -> reminder (1.00)
 == RSS now 3546 MiB
-== peak RSS: VmHWM:	 3691248 kB
+== peak RSS: VmHWM:	 3690804 kB
 ALL-DONE
