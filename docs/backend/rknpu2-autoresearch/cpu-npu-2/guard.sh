@@ -31,8 +31,8 @@ FA=$(ssh -o BatchMode=yes $B "export RK_DIR=$RK;" 'cd $RK_DIR && g++ -O2 docs/ba
 echo "flash-attn test: $FA/22 OK"
 [ "$FA" = "22" ] || { echo "flash-attn test failed"; exit 1; }
 RP=$(ssh -o BatchMode=yes $B "export RK_DIR=$RK;" 'cd $RK_DIR && g++ -O2 docs/backend/test-rknpu2-rope.cpp -I ggml/include -Lbuild/bin -lggml -lggml-base -lggml-cpu -lggml-rknpu2 -Wl,-rpath,$PWD/build/bin -o /tmp/test-rknpu2-rope && ulimit -n 65536 && /tmp/test-rknpu2-rope 2>&1 | grep -c " OK$"'; true)
-echo "rope exactness test: $RP/5 OK"
-[ "$RP" = "5" ] || { echo "rope exactness test failed"; exit 1; }
+echo "rope exactness test: $RP/7 OK"
+[ "$RP" = "7" ] || { echo "rope exactness test failed"; exit 1; }
 for i in 1 2 3; do
   out=$(ssh -o BatchMode=yes $B "export RK_DIR=$RK;" 'bash $RK_DIR/docs/backend/rknpu2-autoresearch/decode-check.sh 2>&1 | tail -1'; true)
   echo "server run $i: $out"
