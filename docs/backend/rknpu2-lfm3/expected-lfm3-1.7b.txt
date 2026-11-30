@@ -1,0 +1,5 @@
+# LFM3-1.7B weight classes whose prefill MUL_MATs must run on the NPU (attn_gate, N=16, is reported only)
+ffn_gate ffn_up ffn_down
+shortconv.in_proj shortconv.out_proj
+attn_q attn_k attn_v attn_output
+output
