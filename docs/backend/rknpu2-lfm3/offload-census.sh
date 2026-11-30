@@ -11,7 +11,7 @@ RK=${RK_DIR:-$HOME/rk-llama.cpp-lfm3}
 W=${WIKI:-$HOME/wikitext-2-raw/wiki.test.raw}
 LOG=$(mktemp /tmp/census.XXXXXX)
 ulimit -n 65536
-RKNPU_DEBUG_OPS=1 taskset -c 4-7 "$RK/build/bin/llama-perplexity" -m "$M" -f "$W" -c 512 --chunks 1 -t 4 "$@" > "$LOG" 2>&1
+RKNPU_DEBUG_OPS=1 taskset -c 4-7 "$RK/build/bin/llama-perplexity" -m "$M" -f "$W" -c 512 --chunks 1 -t 4 -v "$@" > "$LOG" 2>&1   # -v: the rknpu-dbg lines are logged at a level llama prints only when verbose
 rc=$?
 [ $rc -eq 0 ] || { echo "llama-perplexity failed (rc=$rc):"; tail -5 "$LOG"; rm -f "$LOG"; exit 1; }
 "${PY:-$HOME/venv-convert/bin/python}" - "$M" "$EXP" "$LOG" <<'PY'
