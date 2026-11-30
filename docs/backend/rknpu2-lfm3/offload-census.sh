@@ -53,6 +53,7 @@ others = sorted({cls(n) for n in acc} - set(want))
 if others: print("also accepted:", " ".join(others))
 missing = sorted({cls(n) for n in names if n.endswith(".weight") and "blk" in n} - {cls(n) for n in acc} - set(want))
 if missing: print("not on NPU (not asserted):", " ".join(missing))
+print("ops accepted:", " ".join(f"{k}x{v}" for k, v in sorted(ops.items())) or "none")
 for o in want_ops:
     print(f"op {o:19s} accepted {ops.get(o, 0)}x"); bad += ops.get(o, 0) == 0
 print("CENSUS", "PASS" if bad == 0 else f"FAIL ({bad})")

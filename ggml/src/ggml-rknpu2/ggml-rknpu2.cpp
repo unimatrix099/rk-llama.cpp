@@ -4946,8 +4946,21 @@ static void ggml_backend_rknpu_device_get_props(ggml_backend_dev_t dev, struct g
     props->caps.events = false;
 }
 
+static bool ggml_backend_rknpu_device_supports_op_impl(const struct ggml_tensor * op);
+
+// RKNPU_DEBUG_OPS=1 also reports every accepted non-MUL_MAT op ("rknpu-dbg op <OP> <name>"), so a census
+// can tell which fused ops (head norm, RoPE, KV write, GLU, attention) a model actually gets
 static bool ggml_backend_rknpu_device_supports_op(ggml_backend_dev_t dev, const struct ggml_tensor * op) {
     UNUSED(dev);
+    const bool ok = ggml_backend_rknpu_device_supports_op_impl(op);
+    static const bool debug_ops = std::getenv("RKNPU_DEBUG_OPS") != nullptr;
+    if (debug_ops && ok && op->op != GGML_OP_MUL_MAT && op->op != GGML_OP_NONE) {
+        GGML_LOG_INFO("rknpu-dbg op %s %s\n", op->op == GGML_OP_GLU ? ggml_glu_op_name(ggml_get_glu_op(op)) : ggml_op_name(op->op), op->name);
+    }
+    return ok;
+}
+
+static bool ggml_backend_rknpu_device_supports_op_impl(const struct ggml_tensor * op) {
 
     // Getting the current device configuration
     const auto& config = rknpu2_configuration::Rknpu2ConfigManager::get_instance().get_current_config();
