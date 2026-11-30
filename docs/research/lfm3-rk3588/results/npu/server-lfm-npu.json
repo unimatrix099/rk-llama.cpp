@@ -1,0 +1,182 @@
+[
+ {
+  "n": 1000,
+  "task": "needle",
+  "prompt_n": 824,
+  "prompt_tps": 200.04535008664587,
+  "gen_n": 6,
+  "gen_tps": 14.568255189212497,
+  "wall_s": 4.5,
+  "needle_ok": true,
+  "text": "ENWB-2186",
+  "mem_mib": {
+   "VmHWM": 4479,
+   "VmRSS": 4479
+  }
+ },
+ {
+  "n": 1000,
+  "task": "summary",
+  "prompt_n": 817,
+  "prompt_tps": 259.7414983937039,
+  "gen_n": 256,
+  "gen_tps": 14.433481601980613,
+  "wall_s": 20.8,
+  "needle_ok": null,
+  "text": "- In December 1943, the War Office expanded a squadron into a regiment equipped with light tanks and reconnaissance vehicles; on 1\u202fApril\u202f1944 it became the **6th Airborne Armoured Reconnaissance Regiment**, comprising a Headquarters Squadron, Light Tank (\u2018A\u2019) Squadron, and a Reconnaissance Squadron.  \n- The regiment included two Tetrarch Mark\u202f1 CS variants: \u2018A\u2019 Squadron received most of them (\u224819 split among six troops), while the Light Tank Squadron also used Tetrarchs; later in May 1944 \u2018A\u2019 Squadron moved to Tarrant Rushton and the rest to RAF Brize Norton for Normandy airborne operations.  \n- On 6\u202fJune 1944, the division\u2019s first lift was intended for the 6th Airlanding Brigade (which included the regiment), but anti\u2011glider poles revealed that gliders were needed; thus the 3rd and 5th Parachute Brigades landed first to clear zones, allowing the 6th Brigade to land second.  \n- The Horsa and Hamilcar gliders of the 6th Airlanding Brigade landed at 21:00 on 6\u202fJune in a cleared zone; \u2018A\u2019 Squadron\u2019s",
+  "mem_mib": {
+   "VmHWM": 4479,
+   "VmRSS": 4479
+  }
+ },
+ {
+  "n": 4000,
+  "task": "needle",
+  "prompt_n": 3322,
+  "prompt_tps": 231.5458578592812,
+  "gen_n": 6,
+  "gen_tps": 11.507532830991167,
+  "wall_s": 14.8,
+  "needle_ok": true,
+  "text": "DMUB-9313",
+  "mem_mib": {
+   "VmHWM": 4480,
+   "VmRSS": 4480
+  }
+ },
+ {
+  "n": 4000,
+  "task": "summary",
+  "prompt_n": 3315,
+  "prompt_tps": 237.88438331003167,
+  "gen_n": 256,
+  "gen_tps": 11.415030963607224,
+  "wall_s": 36.3,
+  "needle_ok": null,
+  "text": "- Temple Beth Israel synagogue was built on a vacant plot at East 29th Avenue and University Street, costing $6 million (with $4M raised) by 2007; designed with energy-efficient features and facing east for tradition.\n- The new facility opened in June 2008, housing the synagogue, educational programs, and community centers, but sold its old building to Security First Child Development Center in 2009 for $815k, later converted into an educational center before being vacated due to economic conditions in 2011.\n- In 1997, the congregation purchased a property from University Street Christian Church ($500k) to plan a new facility; they considered renovating but chose to razed the church and built a new one designed by Mel Solomon & Associates with TBG Architects & Planners.\n- Construction began in 2003 after a $8M+ campaign, including land purchase (0.55 ha), and was completed by McKenzie Commercial Construction; it achieved LEED certification through sustainable practices like stormwater management and recycled materials.\n- Temple Beth Israel became the largest synagogue in Eugene as of 2011, with membership around 400 families, and is part of interfaith ministries advocating for LGBTQ+ rights. Rabbi Boris Dolin",
+  "mem_mib": {
+   "VmHWM": 4480,
+   "VmRSS": 4480
+  }
+ },
+ {
+  "n": 8000,
+  "task": "needle",
+  "prompt_n": 6516,
+  "prompt_tps": 188.66025077047127,
+  "gen_n": 6,
+  "gen_tps": 9.202798386933498,
+  "wall_s": 35.1,
+  "needle_ok": true,
+  "text": "BCPP-2144",
+  "mem_mib": {
+   "VmHWM": 4482,
+   "VmRSS": 4481
+  }
+ },
+ {
+  "n": 8000,
+  "task": "summary",
+  "prompt_n": 6509,
+  "prompt_tps": 188.4546851893292,
+  "gen_n": 252,
+  "gen_tps": 9.163592877559102,
+  "wall_s": 61.9,
+  "needle_ok": null,
+  "text": "- The 2003 Pacific typhoon season was slightly below average, with 31 tropical depressions and 21 named storms (14 becoming typhoons), affecting regions like the Philippines, Japan, China, and Korea.\n- Key storms included Typhoon Kujira (April), Typhoon Chan @-@ hom (May), Linfa (May), Nangka (June), Soudelor/Egay (June-July), Imbudo/Harurot (July-August), Koni/Gilas, and others.\n- Seasonal forecasts by University College London and City University of Hong Kong predicted near average activity; actual numbers showed below-average storms but above normal typhoon intensity in some areas.\n- Major impacts: Typhoon Imbudo caused $383 million damage in the Philippines and 78 deaths; Linfa triggered floods in Luzon, Japan, and displaced thousands. Maemi (September) was costliest with ~$4 billion damage in South Korea.\n- Music album \"Independiente\" by Ricardo Arjona debuted at #1 on charts, charted on Billboard 200 (#65), and won certifications globally; nominated for Latin Grammy Awards and Premios Lo Nuestro/Juventud.",
+  "mem_mib": {
+   "VmHWM": 4482,
+   "VmRSS": 4481
+  }
+ },
+ {
+  "n": 16000,
+  "task": "needle",
+  "prompt_n": 13005,
+  "prompt_tps": 133.92539100395808,
+  "gen_n": 6,
+  "gen_tps": 6.550718941403819,
+  "wall_s": 97.9,
+  "needle_ok": true,
+  "text": "CTPB-3028",
+  "mem_mib": {
+   "VmHWM": 4484,
+   "VmRSS": 4482
+  }
+ },
+ {
+  "n": 16000,
+  "task": "summary",
+  "prompt_n": 12998,
+  "prompt_tps": 133.8348092127031,
+  "gen_n": 256,
+  "gen_tps": 6.517232739019638,
+  "wall_s": 136.3,
+  "needle_ok": null,
+  "text": "- On May 19, the JTWC upgraded a system to Tropical Storm 03W and PAGASA classified it as Tropical Depression Batibot; by May 20, advisories were discontinued after convection decreased.\n\n- On July 9, PAGASA named a system \"Tropical Depression Falcon\" off the west coast of the Philippines; later in July, PAGASA issued advisories on \"Tropical Depression Ineng\" before it dissipated, causing about PHP 8 million in damage.\n\n- The monsoon trough spawned a tropical depression north of Luzon on August 18 as \"Lakay\"; PAGASA briefly classified it as a storm on August 19 and ended advisories the next day; it spread rainfall across China.\n\n- On September 5, former Hurricane Jimena crossed the International Date Line into the basin but dissipated quickly. Later in September, a disturbance east of the Philippines became \"Tropical Depression Quiel\" but dissipated without intensifying.\n\n- In October, JTWC classified Tropical Depression 18W off Luzon; it moved slowly and dissipated near southern China on Oct 10. Other depressions included one southeast of Taiwan (heavy rainfall in Ilan County) and another northeastward toward Japan that dissipated after",
+  "mem_mib": {
+   "VmHWM": 4485,
+   "VmRSS": 4483
+  }
+ },
+ {
+  "n": 30000,
+  "task": "needle",
+  "prompt_n": 24939,
+  "prompt_tps": 87.33067167907394,
+  "gen_n": 6,
+  "gen_tps": 4.27371248000971,
+  "wall_s": 286.9,
+  "needle_ok": true,
+  "text": "WWUB-7499",
+  "mem_mib": {
+   "VmHWM": 4668,
+   "VmRSS": 4668
+  }
+ },
+ {
+  "n": 30000,
+  "task": "summary",
+  "prompt_n": 24932,
+  "prompt_tps": 87.30193771188827,
+  "gen_n": 256,
+  "gen_tps": 4.264619470931309,
+  "wall_s": 345.4,
+  "needle_ok": null,
+  "text": "- The Battle of D\u00fcrenstein (November 11, 1805) was a significant engagement during the Napoleonic Wars where Russian and Austrian forces under Kutuzov trapped and defeated French troops commanded by \u00c9douard Mortier, leading to French losses and the eventual withdrawal from the war.\n\n- Brock Lesnar is an American-Canadian professional wrestler, mixed martial artist, and former NFL player who has held multiple world championships in WWE (including four-time WWE Champion) and UFC (Undisputed Heavyweight Champion), known for his F @-@ 5 finishing move.\n\n- Oxaziridine is a three-membered heterocycle containing oxygen, nitrogen, and carbon, used as intermediates in the industrial production of hydrazine and specialized reagents in organic chemistry for various oxidations and reactions. It can undergo rearrangements, cycloadditions with heterocumulenes, and serve as precursors to amides.\n\n- The text discusses historical events such as Napoleon's rise and fall, the War of the Third Coalition, and the Battle of D\u00fcrenstein, including details on troop movements, strategies, casualties, and aftermath. It also mentions other battles like Ulm and Austerlitz.\n\n- Various tropical cyclones (typhoons) in the",
+  "mem_mib": {
+   "VmHWM": 4672,
+   "VmRSS": 4668
+  }
+ },
+ {
+  "n": 40000,
+  "task": "needle",
+  "prompt_n": 32772,
+  "prompt_tps": 71.06287489951814,
+  "gen_n": 6,
+  "gen_tps": 3.485019990074663,
+  "wall_s": 462.8,
+  "needle_ok": true,
+  "text": "HBTE-5744",
+  "mem_mib": {
+   "VmHWM": 4968,
+   "VmRSS": 4968
+  }
+ },
+ {
+  "n": 40000,
+  "task": "summary",
+  "prompt_n": 32765,
+  "prompt_tps": 71.04534320445188,
+  "gen_n": 256,
+  "gen_tps": 3.4789716830941666,
+  "wall_s": 534.5,
+  "needle_ok": null,
+  "text": "- The North Korean forces attempted frontal assaults and flanking maneuvers along the Pusan Perimeter, but were repeatedly repelled by well-equipped UN troops with ample reserves due to superior logistics.\n- Key battles included Masan, Komam @-@ ni, Battle Mountain, Naktong Bulge, Taegu (Bowling Alley), and Pohang, where North Korean divisions like the 6th, 7th, 4th, and others were largely destroyed or forced back with heavy casualties.\n- On September 1, a North Korean offensive aimed to break through UN lines and capture Yongsan, but was repulsed; Task Force Manchu held positions along Naktong River until they were overwhelmed by US forces and air support.\n- The UN counteroffensive at Inchon collapsed the North Korean line, leading to their withdrawal from Pusan Perimeter and rapid retreat northward after being cut off.\n- Aftermath: Most North Korean troops were killed, captured, or deserted; only a few hundred returned. The US 2nd Infantry Division suffered significant casualties (120 killed, 563 wounded), while the 1st Provisional Marine Brigade also lost many. The battle highlighted the failure of North Korea's",
+  "mem_mib": {
+   "VmHWM": 4973,
+   "VmRSS": 4968
+  }
+ }
+]

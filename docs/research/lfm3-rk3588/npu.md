@@ -61,3 +61,47 @@ There are 29 images, plus one text-only tool call sent after them (`text-after-i
 | NPU, `--image-max-tokens 256` | 29/30 (misses Titanic: "ship") | 1.95 | 2.14 | 4.6 GiB |
 | CPU QAD-Q4_0, full (earlier run) | 28/29 | 8.07 | — | — |
 | CPU QAD-Q4_0, 256 (earlier run) | 28/29 | 6.29 | — | — |
+
+## Agent tests and server robustness (Task 7)
+
+The raw outputs are `results/npu/results-npu.txt` and `results/npu/server-lfm-npu*.json`.
+
+**Configuration:**
+- `LFM3_NPU_CFG`.
+- For the VL and d1 runs, the vision tower is on the NPU (`-mmdev RKNPU`).
+- d1 (Q4_0 only) runs with `RKNPU_HYBRID=W8A8_STANDARD`.
+
+**Agent tests:**
+
+| Test | Result |
+|---|---|
+| Tool calls, reasoning on | 6/7 |
+| Tool calls, reasoning off | 7/7 |
+| VL vision + tool call | PASS |
+| d1 routing | 4/4 (pizza `food 0.99`, wall `landscape`) |
+
+The reasoning-on miss is "Dim the bedroom light to thirty percent". The model reasons past `max_tokens 200` and never calls the tool. The CPU fails the same item with the same Q8_0 file, and one NPU repeat scored 7/7.
+
+**Long prompts (needle and summary), `-c 40960`:**
+
+| prompt tokens | needle | pp t/s | tg t/s |
+|---|---|---|---|
+| 824 | ok | 200 | 14.6 |
+| 3 322 | ok | 232 | 11.5 |
+| 6 516 | ok | 189 | 9.2 |
+| 13 005 | ok | 134 | 6.6 |
+| 24 939 | ok | 87 | 4.3 |
+| 32 772 | ok | 71 | 3.5 |
+
+The 32 772-token prompt is past the 32 768 limit of NPU attention, so its global layers fall back to CPU attention. The answers are still correct.
+
+**Other server checks:**
+- With two slots (`-np 2`), the 4k needle and summary run in parallel and both answer correctly.
+- A `n_predict 0` request returns without error.
+
+**Peak RSS** is 4.5 GB at short prompts and 5.0 GB at 33k tokens. It counts:
+- the mmapped Q8_0 file (1.7 GB, file-backed);
+- the NPU's packed weight copy;
+- the KV cache.
+
+The QAD-Q4_0 file roughly halves the first two.
