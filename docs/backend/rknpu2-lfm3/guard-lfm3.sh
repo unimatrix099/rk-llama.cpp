@@ -3,7 +3,8 @@
 # failed check. Configuration under test: LFM3_NPU_CFG = LFM3-1.7B Q8_0 with RKNPU_LMHEAD_W4=0
 # (docs/research/lfm3-rk3588/npu.md).
 #  1. backend unit tests
-#  2. offload census: every LFM3 weight class and the fused ops on the NPU; the LFM3-VL vision tower with -mmdev RKNPU
+#  2. offload census: every LFM3 weight class and the fused ops on the NPU, also with a unified KV cache (-kvu, the
+#     default llama-server); the LFM3-VL vision tower with -mmdev RKNPU
 #  3. quality: KLD vs CPU Q8_0 logits (4 chunks of 512, reference made on the fly with upstream CPU llama.cpp)
 #     <= 0.0324 (Task 5: 0.0308 x 1.05) and same-top >= 89.86% (Task 5: 91.86 - 2)
 #  4. NPU kernel tests: flash attention 34/34, RoPE 7/7, GLU 12/12
@@ -21,6 +22,8 @@ echo "unit tests: OK"
 
 C=$(on_board 'cd $RK_DIR && bash docs/backend/rknpu2-lfm3/offload-census.sh ~/models/lfm3/LFM3-1.7B-Q8_0.gguf docs/backend/rknpu2-lfm3/expected-lfm3-1.7b.txt 2>&1 | tail -1'; true)
 echo "census lfm3-1.7b: $C"; [ "$C" = "CENSUS PASS" ] || { echo "census failed"; exit 1; }
+C=$(on_board 'cd $RK_DIR && bash docs/backend/rknpu2-lfm3/offload-census.sh ~/models/lfm3/LFM3-1.7B-Q8_0.gguf docs/backend/rknpu2-lfm3/expected-lfm3-1.7b.txt -kvu 2>&1 | tail -1'; true)
+echo "census lfm3-1.7b, unified KV cache (default llama-server): $C"; [ "$C" = "CENSUS PASS" ] || { echo "unified-cache census failed"; exit 1; }
 C=$(on_board 'cd $RK_DIR && bash docs/backend/rknpu2-lfm3/vl-census.sh ~/models/lfm3/LFM3-VL-2B-Q8_0.gguf ~/models/lfm3/mmproj-LFM3-VL-2B-Q8_0.gguf ~/lfm3-tests/imgset/chart3.png 2>&1 | tail -1'; true)
 echo "census lfm3-vl: $C"; [ "$C" = "VL CENSUS PASS" ] || { echo "vl census failed"; exit 1; }
 

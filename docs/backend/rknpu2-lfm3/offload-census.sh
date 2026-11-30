@@ -2,7 +2,8 @@
 # Offload census: which weights' MUL_MATs (and which fused ops) the RKNPU2 backend accepts for a model.
 # Runs on the board. Usage: offload-census.sh <model.gguf> <expected-list> [extra llama-perplexity args]
 #   expected list: one line per weight class (name fragments between "blk.N." and ".weight", or "output"),
-#   space-separated, and optionally a line "ops: RMS_NORM ROPE ..." of non-MUL_MAT ops that must be accepted.
+#   space-separated, and optionally a line "ops: RMS_NORM ROPE ..." of non-MUL_MAT ops that must be accepted
+#   (OP>=N: at least N times, for a census where a partial fallback still leaves some accepts).
 #   Every weight class must be accepted in every layer that has it; exits 1 otherwise.
 # Environment: RK_DIR (checkout, default ~/rk-llama.cpp-lfm3); RKNPU_* variables pass through.
 set -uo pipefail
@@ -54,8 +55,10 @@ if others: print("also accepted:", " ".join(others))
 missing = sorted({cls(n) for n in names if n.endswith(".weight") and "blk" in n} - {cls(n) for n in acc} - set(want))
 if missing: print("not on NPU (not asserted):", " ".join(missing))
 print("ops accepted:", " ".join(f"{k}x{v}" for k, v in sorted(ops.items())) or "none")
-for o in want_ops:
-    print(f"op {o:19s} accepted {ops.get(o, 0)}x"); bad += ops.get(o, 0) == 0
+for o in want_ops:   # "OP" must be accepted at least once, "OP>=N" at least N times
+    name, _, least = o.partition(">=")
+    least = int(least) if least else 1
+    print(f"op {name:19s} accepted {ops.get(name, 0)}x (need >= {least})"); bad += ops.get(name, 0) < least
 print("CENSUS", "PASS" if bad == 0 else f"FAIL ({bad})")
 sys.exit(1 if bad else 0)
 PY

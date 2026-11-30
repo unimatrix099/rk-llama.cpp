@@ -26,6 +26,11 @@ Q=$(ssh -o BatchMode=yes $B "export RK_DIR=$RK;" 'ulimit -n 65536; cd $RK_DIR; M
 read -r P32 KLD TOP <<< "$Q"
 echo "ppl32=$P32 kld=$KLD same_top=$TOP"
 python3 -c "import sys; p,k,t=$P32,$KLD,$TOP; sys.exit(0 if (p <= $PPL_BASE*1.02 and k <= 0.65 and t >= 68.0) else 1)" || { echo "quality gate failed"; exit 1; }
+# attention stays on the NPU with a unified KV cache (the default llama-server: n_parallel auto, kv_unified),
+# where upstream builds FLASH_ATTN_EXT with kv_rows unless an accelerator declines them (checkouts with the census)
+KVU=$(ssh -o BatchMode=yes $B "export RK_DIR=$RK;" 'cd $RK_DIR && if [ -f docs/backend/rknpu2-lfm3/offload-census.sh ]; then bash docs/backend/rknpu2-lfm3/offload-census.sh ~/models/gemma-4-E4B-it-Q4_0-ggmlorg.gguf docs/backend/rknpu2-lfm3/expected-gemma4-e4b-fa.txt -kvu 2>&1 | tail -1; else echo "CENSUS SKIP"; fi'; true)
+echo "unified-cache attention census: $KVU"
+[ "$KVU" = "CENSUS PASS" ] || [ "$KVU" = "CENSUS SKIP" ] || { echo "unified-cache attention census failed"; exit 1; }
 # NPU flash attention vs CPU at Gemma-4 and LFM3 shapes (prefill path the decode check never reaches)
 FA=$(ssh -o BatchMode=yes $B "export RK_DIR=$RK;" 'cd $RK_DIR && g++ -O2 docs/backend/test-rknpu2-flash-attn.cpp -I ggml/include -Lbuild/bin -lggml -lggml-base -lggml-cpu -lggml-rknpu2 -Wl,-rpath,$PWD/build/bin -o /tmp/test-rknpu2-flash-attn && ulimit -n 65536 && /tmp/test-rknpu2-flash-attn 2>&1 | grep -c " OK$"'; true)
 echo "flash-attn test: $FA/34 OK"
