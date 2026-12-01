@@ -315,6 +315,7 @@ static bool rknpu_shared_signs() {
 // rounding the rotated weight here. A file is used only if its K, K_op, N, Hadamard block and sign seed are
 // this backend's own for the tensor; otherwise the tensor is rounded as usual, with a warning.
 static std::atomic<int> g_w4_codes_loaded{0};
+static std::atomic<double> g_w4_codes_min_corr{1.0};   // lowest weight/codes correlation accepted
 static const char* rknpu_w4_codes_dir() {
     static const char* d = []() -> const char* {
         const char* e = std::getenv("RKNPU_W4_CODES");
@@ -322,7 +323,7 @@ static const char* rknpu_w4_codes_dir() {
     }();
     return d;
 }
-static bool rknpu_w4_codes_load(const char* name, int K, int K_op, int N, int hb, uint64_t seed,
+static bool rknpu_w4_codes_load(const char* name, int K, int K_op, int N, int hb, uint64_t seed, uint64_t data_hash,
                                 const std::vector<MatrixSegmentK>& ksegs, rknpu_w4_header& h,
                                 std::vector<float>& scales, std::vector<uint8_t>& codes) {
     const char* dir = rknpu_w4_codes_dir();
@@ -331,12 +332,12 @@ static bool rknpu_w4_codes_load(const char* name, int K, int K_op, int N, int hb
     bool chunks_ok = true;   // each backend K segment must lie inside one scale chunk
     for (const auto& ks : ksegs) chunks_ok = chunks_ok && (h.kseg == 0 || (ks.offset_k % h.kseg == 0 && ks.size_k <= h.kseg));
     const char* bad = h.K != K ? "K" : h.K_op != K_op ? "K_op" : h.N != N ? "N" : h.hb != hb ? "Hadamard block" :
-                      h.seed != seed ? "sign seed" : !chunks_ok ? "K segment" : nullptr;
+                      h.seed != seed ? "sign seed" : !chunks_ok ? "K segment" :
+                      h.data_hash != data_hash ? "weights hash" : nullptr;
     if (bad) {
         fprintf(stderr, "RKNPU2: W4 codes for %s ignored (%s mismatch)\n", name, bad);
         return false;
     }
-    g_w4_codes_loaded++;
     return true;
 }
 
@@ -3261,7 +3262,7 @@ static enum ggml_status ggml_backend_rknpu_graph_compute_impl(ggml_backend_t bac
 static enum ggml_status ggml_backend_rknpu_graph_compute(ggml_backend_t backend, struct ggml_cgraph* cgraph) {
     static std::once_flag w4_report;
     std::call_once(w4_report, []() {
-        if (rknpu_w4_codes_dir()) fprintf(stderr, "RKNPU2: W4 codes: %d tensors from %s\n", g_w4_codes_loaded.load(), rknpu_w4_codes_dir());
+        if (rknpu_w4_codes_dir()) fprintf(stderr, "RKNPU2: W4 codes: %d tensors from %s (lowest weight correlation %.3f)\n", g_w4_codes_loaded.load(), rknpu_w4_codes_dir(), g_w4_codes_min_corr.load());
     });
     if (!g_rknpu_profile.on) return ggml_backend_rknpu_graph_compute_impl(backend, cgraph);
     auto t0 = std::chrono::steady_clock::now();
@@ -4829,9 +4830,47 @@ static void ggml_backend_rknpu_buffer_set_tensor(ggml_backend_buffer_t buffer, s
         std::vector<float> w4_scales;
         std::vector<uint8_t> w4_codes;
         rknpu_w4_header w4_h;
-        const bool w4_codes_used = b_int4 && per_channel && pipeline->use_hadamard &&
+        bool w4_codes_used = b_int4 && per_channel && pipeline->use_hadamard &&
             rknpu_w4_codes_load(tensor->name, K, K_op, N, rknpu2_calibration::hadamard_block_len(K),
-                                rknpu_w4_sign_seed(tensor->name, K_op, rknpu_shared_signs()), k_segments, w4_h, w4_scales, w4_codes);
+                                rknpu_w4_sign_seed(tensor->name, K_op, rknpu_shared_signs()),
+                                rknpu_w4_codes_dir() ? rknpu_w4_data_hash(data, ggml_nbytes(tensor)) : 0,
+                                k_segments, w4_h, w4_scales, w4_codes);
+        if (w4_codes_used) {
+            // Second check, after the exact weights hash: 8 rows of this weight, rotated as the rounding path
+            // does, must correlate with codes * scale at >= 0.95 (measured: a tensor's own codes, RTN or GPTQ,
+            // from Q4_0 or Q8_0, >= 0.965; LFM3-VL's decoder, fine-tuned from LFM3-1.7B, reaches 0.90-0.95
+            // against 1.7B's codes, so this alone cannot tell a fine-tune apart)
+            std::vector<float> s_vec;
+            {
+                std::lock_guard<std::mutex> lock(ctx->mutex);
+                s_vec = ctx->hadamard_s_vectors[tensor];
+            }
+            double worst = 1.0;
+            for (int t = 0; t < 8; ++t) {
+                const int n = (int)((int64_t)t * N / 8);
+                std::vector<float> raw(K), sg(K), rot(K_op);
+                dequantize_row(tensor, data, n, K, raw.data());
+                for (int k = 0; k < K; ++k) sg[k] = raw[k] * s_vec[k];
+                rknpu2_calibration::hadamard_transform(rot.data(), sg.data(), K, K_op);
+                double xy = 0, xx = 0, yy = 0;
+                for (int k = 0; k < K_op; ++k) {
+                    const uint8_t byte = w4_codes[(size_t)n * (K_op / 2) + k / 2];
+                    const int code = (int8_t)((k % 2 ? byte : byte << 4) & 0xF0) >> 4;   // high nibble = odd k, sign-extended
+                    const size_t chunk = w4_h.kseg > 0 ? (size_t)(k / w4_h.kseg) : 0;
+                    const double y = code * (double)w4_scales[chunk * N + n];
+                    xy += rot[k] * y; xx += (double)rot[k] * rot[k]; yy += y * y;
+                }
+                worst = std::min(worst, (xx > 0 && yy > 0) ? xy / std::sqrt(xx * yy) : 0.0);
+            }
+            if (worst < 0.95) {
+                fprintf(stderr, "RKNPU2: W4 codes for %s ignored (weights differ: correlation %.2f)\n", tensor->name, worst);
+                w4_codes_used = false;
+            } else {
+                g_w4_codes_loaded++;
+                double cur = g_w4_codes_min_corr.load();
+                while (worst < cur && !g_w4_codes_min_corr.compare_exchange_weak(cur, worst)) {}
+            }
+        }
 
         // Processing individual segments block-by-block
         size_t k_idx = 0;

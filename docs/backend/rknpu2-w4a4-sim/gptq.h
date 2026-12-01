@@ -122,4 +122,27 @@ static inline bool quantize(const std::vector<float>& W, int N, int K, const std
     return quantize_fixed(W, N, K, H, scales, codes);
 }
 
+// T H T^T for the backend's rotation T = block-diagonal FWHT (blocks of hb, unnormalized) times diag(s);
+// H is K x K row-major (symmetric), K a multiple of hb
+static inline std::vector<double> rotate(const std::vector<double>& H, int K, int hb, const float* s) {
+    std::vector<double> M((size_t)K * K);
+    for (int i = 0; i < K; ++i)
+        for (int j = 0; j < K; ++j) M[(size_t)i * K + j] = H[(size_t)i * K + j] * s[i] * s[j];
+    auto fwht_rows = [&](std::vector<double>& A) {   // every row: FWHT within each block of hb
+        #pragma omp parallel for
+        for (int i = 0; i < K; ++i) {
+            double* d = &A[(size_t)i * K];
+            for (int b0 = 0; b0 < K; b0 += hb)
+                for (int h = 1; h < hb; h <<= 1)
+                    for (int a = b0; a < b0 + hb; a += 2 * h)
+                        for (int j = a; j < a + h; ++j) { const double x = d[j], y = d[j + h]; d[j] = x + y; d[j + h] = x - y; }
+        }
+    };
+    fwht_rows(M);                                     // M T_b^T  (T_b symmetric)
+    std::vector<double> R((size_t)K * K);
+    for (int i = 0; i < K; ++i) for (int j = 0; j < K; ++j) R[(size_t)j * K + i] = M[(size_t)i * K + j];
+    fwht_rows(R);                                     // T_b (S H S) T_b^T, symmetric
+    return R;
+}
+
 }  // namespace gptq

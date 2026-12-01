@@ -2,8 +2,12 @@
 //  (a) with an identity Hessian GPTQ has nothing to compensate: its codes equal round-to-nearest exactly
 //  (b) with low-rank correlated activations (as in LLMs), GPTQ's output error on held-out samples is >= 20%
 //      below round-to-nearest
-// Build: g++ -O2 -fopenmp -std=c++17 docs/backend/rknpu2-w4a4-sim/test-gptq.cpp -o /tmp/test-gptq && /tmp/test-gptq
+//  (c) gptq::rotate gives T H T^T for the backend's rotation T = block-diagonal FWHT(hb) diag(s), also when the
+//      block is smaller than K and K is not a power of two (checked against an explicit T)
+//  (d) rknpu_w4_read rejects a header whose sizes do not match the file, without allocating them
+// Build: g++ -O2 -fopenmp -std=c++17 -Iggml/src/ggml-rknpu2 docs/backend/rknpu2-w4a4-sim/test-gptq.cpp -o /tmp/test-gptq && /tmp/test-gptq
 #include "gptq.h"
+#include "rknpu2-w4-codes.h"
 
 #include <cmath>
 #include <cstdio>
@@ -73,6 +77,51 @@ int main() {
         const bool ok = eg <= 0.8 * er;
         printf("(b) correlated activations, held-out samples: output error GPTQ %.4f vs round-to-nearest %.4f %s\n", eg, er, ok ? "OK" : "WRONG");
         bad += !ok;
+    }
+    // (c) rotation of H
+    for (auto kb : { std::pair<int, int>{256, 64}, {2560, 512}, {512, 512} }) {
+        const int KK = kb.first, hb = kb.second;
+        std::vector<float> sg(KK);
+        for (auto& x : sg) x = nd(g) < 0 ? -1.0f : 1.0f;
+        std::vector<double> H((size_t)KK * KK);
+        for (int i = 0; i < KK; ++i) for (int j = 0; j <= i; ++j) H[(size_t)i * KK + j] = H[(size_t)j * KK + i] = nd(g);
+        // explicit T: row r of T is the transform of the unit vector e_r, column-wise: T[:, k] = FWHT_block(s_k e_k)
+        std::vector<double> T((size_t)KK * KK, 0.0);
+        for (int k = 0; k < KK; ++k) {
+            std::vector<double> e(KK, 0.0); e[k] = sg[k];
+            const int b0 = (k / hb) * hb;
+            for (int h = 1; h < hb; h <<= 1)
+                for (int a = b0; a < b0 + hb; a += 2 * h)
+                    for (int j = a; j < a + h; ++j) { const double x = e[j], y = e[j + h]; e[j] = x + y; e[j + h] = x - y; }
+            for (int r = 0; r < KK; ++r) T[(size_t)r * KK + k] = e[r];
+        }
+        std::vector<double> TH((size_t)KK * KK, 0.0), ref((size_t)KK * KK, 0.0);
+        for (int i = 0; i < KK; ++i) for (int k = 0; k < KK; ++k) { const double t = T[(size_t)i * KK + k]; if (t != 0) for (int j = 0; j < KK; ++j) TH[(size_t)i * KK + j] += t * H[(size_t)k * KK + j]; }
+        for (int i = 0; i < KK; ++i) for (int k = 0; k < KK; ++k) { const double t = T[(size_t)i * KK + k]; if (t != 0) for (int j = 0; j < KK; ++j) ref[(size_t)j * KK + i] += TH[(size_t)j * KK + k] * t; }   // (T H T^T)[j][i] = sum_k (TH)[j][k] T[i][k]
+        const std::vector<double> got = gptq::rotate(H, KK, hb, sg.data());
+        double num = 0, den = 0;
+        for (size_t i = 0; i < ref.size(); ++i) { num += (got[i] - ref[i]) * (got[i] - ref[i]); den += ref[i] * ref[i]; }
+        const bool ok = got.size() == ref.size() && std::sqrt(num / den) < 1e-9;
+        printf("(c) rotate K=%d block=%d: rel diff %.2e %s\n", KK, hb, std::sqrt(num / den), ok ? "OK" : "WRONG");
+        bad += !ok;
+    }
+    // (d) a header claiming huge sizes: rejected, no allocation of those sizes, no throw
+    {
+        const char* path = "/tmp/test-gptq-huge.w4";
+        rknpu_w4_header h; h.K = 4; h.K_op = (1 << 20) - 2; h.N = (1 << 24) - 1; h.hb = 4;
+        FILE* f = fopen(path, "wb");
+        fwrite(&h.magic, 4, 1, f); fwrite(&h.version, 4, 1, f); fwrite(&h.K, 4, 1, f); fwrite(&h.K_op, 4, 1, f);
+        fwrite(&h.N, 4, 1, f); fwrite(&h.hb, 4, 1, f); fwrite(&h.kseg, 4, 1, f); fwrite(&h.seed, 8, 1, f); fwrite(&h.data_hash, 8, 1, f);
+        const float z[16] = {}; fwrite(z, 4, 16, f);
+        fclose(f);
+        bool ok = false;
+        try {
+            rknpu_w4_header r; std::vector<float> sc; std::vector<uint8_t> co;
+            ok = !rknpu_w4_read(path, r, sc, co) && co.capacity() == 0;
+        } catch (...) { ok = false; }
+        printf("(d) huge header rejected without allocating: %s\n", ok ? "OK" : "WRONG");
+        bad += !ok;
+        remove(path);
     }
     return bad;
 }

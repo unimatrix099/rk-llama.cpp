@@ -11,7 +11,7 @@
   - a single bad layer: the damage is spread across every weight class;
   - clip retuning: helps by up to 13% and is noisy.
 
-**Measured fix.** GPTQ-rounded weights, loaded through `RKNPU_W4_CODES` at unchanged NPU speed, cut KLD from 0.704 to 0.474. That closes 42% of the gap to the CPU's 0.159. HellaSwag rises from 40.75 to 45.0, but WinoGrande does not improve (55.4 → 52.0, within noise). The 4-bit path stays well short of the CPU (52.8 / 61.6) and of 8-bit compute on the same file (50.75 / 60.4). See *GPTQ end to end*.
+**Measured fix.** GPTQ-rounded weights cut KLD from 0.704 to 0.440, closing 48% of the gap to the CPU's 0.159. They are made offline from the Q8_0 weights and loaded through `RKNPU_W4_CODES`, at unchanged NPU speed. HellaSwag rises from 40.75 to 44.25; WinoGrande falls from 55.4 to 52.0, which 500 tasks cannot separate from noise. The 4-bit path stays well short of the CPU (52.8 / 61.6) and of 8-bit compute on the same file (50.75 / 60.4). See *GPTQ end to end*.
 
 All measurements: Orange Pi 5 Ultra, branch `feat/lfm3-npu` at `f5f6b2b`, LFM3-1.7B. The tools are in `docs/backend/rknpu2-w4a4-sim/`.
 
@@ -136,88 +136,79 @@ GPTQ quantizes a weight row column by column and pushes each column's rounding e
 ### GPTQ out of sample, at scale
 
 The follow-up plan (`docs/superpowers/plans/2026-12-01-w4a4-gptq.md`) built the real thing:
-- `gptq-w4` accumulates H over 64 × 512 tokens of wikitext-2 train in memory (73 distinct inputs, 2.4 GB) and runs GPTQ per weight;
+- `gptq-w4` accumulates H over 64 × 512 tokens of wikitext-2 train in memory and runs GPTQ per weight;
 - the backend loads the result through `RKNPU_W4_CODES`.
 
-Round-to-nearest codes written the same way reproduce today's KLD bit for bit (LFM3 0.704371, Gemma 0.604695), so the plumbing is exact. Each set takes 26 minutes on the board.
+Round-to-nearest codes written the same way reproduce today's KLD bit for bit (LFM3 0.704371, Gemma 0.604695), so the plumbing is exact. A set takes 29 minutes on the board.
 
-**Correction to the in-sample result above.** That figure used 512 calibration rows for a 2,048-dimensional H. With fewer rows than dimensions, GPTQ hides error in directions the samples never visit, so the 15.9% → 7.9% is inflated. The unit test now scores GPTQ on held-out samples (`test-gptq.cpp`).
+**The codes are checked against the exact weights:**
+- Each file carries a hash of the target GGUF tensor's bytes. Codes made for other weights are ignored with a warning, even when every name and shape matches.
+- LFM3-VL-2B, whose decoder is fine-tuned from LFM3-1.7B, rejects all 142 of 1.7B's codes and keeps its normal perplexity. Without the check it loaded them and its perplexity went from 69.5 to 15,665.
 
-Per-matmul error on the wikitext-2 **test** activations, which calibration never saw (142 tensors, `results/w4a4/codes-gptq.csv`):
+**Two corrections to earlier results:**
+- *The in-sample figure above is inflated.* It used 512 calibration rows for a 2,048-dimensional H, which lets GPTQ hide error in directions the samples never visit. The unit test now scores GPTQ on held-out samples (`test-gptq.cpp`).
+- *The first at-scale run had a calibration bug.* It keyed H by the input tensor's name, and LFM3's attention and short-convolution outputs are unnamed reshapes, all called `" (reshaped)"`. So all 24 `attn_output` and `shortconv.out_proj` weights shared one Hessian, from the first layer that ran. In that run GPTQ seemed to fail on exactly those two classes, and a mixed set (rounding for them) reached KLD 0.474. Keying by layer + name gives 96 distinct inputs instead of 73, and the "failure" disappears.
 
-| Codes | Mean error |
-|---|---|
-| CPU, the Q4_0 file | 6.3% |
-| W4A4 today (round to nearest, Q4_0 source) | 15.3% |
-| round to nearest, Q8_0 source | 13.9% |
-| GPTQ, Q4_0 source | 13.9% |
-| **GPTQ, Q8_0 source** | **12.4%** |
+Per-matmul error after the fix: 142 tensors, scored on validation (`wiki.valid.raw`) and test (`wiki.test.raw`) activations, neither used for calibration (`results/w4a4/codes-valid.csv`, `codes-test.csv`).
 
-| Class | Today | GPTQ Q4_0 source | GPTQ Q8_0 source |
-|---|---|---|---|
-| attn_q | 15.9 | 13.4 | 11.6 |
-| attn_k | 14.2 | 12.1 | 10.3 |
-| attn_v | 18.6 | 15.7 | 13.5 |
-| attn_output | 16.2 | **18.0** | **17.0** |
-| shortconv.in_proj | 12.8 | 11.1 | 9.8 |
-| shortconv.out_proj | 11.1 | **12.2** | 11.1 |
-| ffn_gate | 13.8 | 12.3 | 10.9 |
-| ffn_up | 19.7 | 17.5 | 15.5 |
-| ffn_down | 14.3 | 12.8 | 11.6 |
+| Codes | Validation | Test |
+|---|---|---|
+| CPU, the Q4_0 file | | 6.3% |
+| W4A4 today (round to nearest, Q4_0 source) | 15.2% | 15.3% |
+| round to nearest, Q8_0 source | 13.8% | 13.9% |
+| **GPTQ, Q8_0 source** | **11.7%** | **11.6%** |
 
-**What this shows:**
-- GPTQ from the Q8_0 weights removes about 2.9 of the 9 points between the NPU and the CPU, and does better than rounding from Q8_0 alone (13.9%).
-- It makes `attn_output` worse and leaves `shortconv.out_proj` even. 15 tensors end up more than 0.5 points worse than today (worst: `blk.15.shortconv.out_proj`, +1.6).
-- Those two classes take the output of a mixing step (attention, the short convolution) as input. Their calibration Hessian evidently does not carry over to new text at 1% damping.
+| Class (test) | Today | GPTQ Q8_0 source |
+|---|---|---|
+| attn_q | 15.9 | 11.6 |
+| attn_k | 14.2 | 10.3 |
+| attn_v | 18.6 | 13.5 |
+| attn_output | 16.2 | 11.5 |
+| shortconv.in_proj | 12.8 | 9.8 |
+| shortconv.out_proj | 11.1 | 7.8 |
+| ffn_gate | 13.8 | 10.9 |
+| ffn_up | 19.7 | 15.5 |
+| ffn_down | 14.3 | 11.6 |
 
-The plan's offline gate required both a mean ≤ 14.3% (met) and no tensor worse by more than 0.5 points (not met). By the plan's rule, the end-to-end measurement (KLD, HellaSwag, speed) was not run.
-
-**What was done next (option 1):**
-- **Class choice on validation text.** Every candidate (rounding or GPTQ, from the Q4_0 or the Q8_0 weights) was scored on activations from `wiki.valid.raw`, not the test text (`results/w4a4/codes-valid.csv`). Validation picked:
-  - GPTQ from Q8_0 for seven classes;
-  - rounding from Q8_0 for `attn_output` and `shortconv.out_proj`, where it beats both GPTQ and today's codes.
-- **The mixed set on the test text:** mean error 12.1% (today 15.3%), and no tensor worse than today; the least-improved tensor still gains 0.7 points (`results/w4a4/codes-mixed-test.csv`).
+Every tensor improves; the least-improved still gains 1.3 points. GPTQ from the Q4_0 weights was only measured with the calibration bug (13.9%), and it was clearly weaker than the Q8_0 source.
 
 ## GPTQ end to end
 
-Board, `feat/w4a4-gptq` at `ff472c7`. Model: LFM3-1.7B QAD-Q4_0 on the NPU's W4A4 path. The weight codes come from `RKNPU_W4_CODES`; everything else is unchanged. The tasks and speed for today's path were re-run on the same build, so the comparison is paired.
+Board, `feat/w4a4-gptq`. Model: LFM3-1.7B QAD-Q4_0 on the NPU's W4A4 path. The weight codes come from `RKNPU_W4_CODES`; everything else is unchanged. Today's path and the GPTQ path were measured on the same build, in the same session.
 
 | Weight codes | KLD (c512 × 8) | HellaSwag 400 | WinoGrande 500 | pp512 / tg32 t/s |
 |---|---|---|---|---|
-| today (round to nearest, Q4_0) | 0.704 | 40.75 | 55.4 | 771.9 / 24.71 |
+| today (round to nearest, Q4_0) | 0.704 | 40.75 | 55.4 | 773.8 / 24.81 |
 | round to nearest, Q8_0 | 0.626 | | | |
-| GPTQ, Q4_0 | 0.650 | | | |
-| GPTQ, Q8_0 | 0.576 | | | |
-| **mixed (chosen on validation text)** | **0.474** | **45.00** | 52.0 | 773.4 / 24.79 |
+| **GPTQ, Q8_0** | **0.440** | **44.25** | 52.0 | 772.2 / 24.76 |
 | *8-bit compute, Q4_0 file (q4-w8a8)* | *0.126 (4 chunks)* | *50.75* | *60.4* | *345.9 / 16.35* |
 | *CPU, Q4_0 file* | *0.159* | *52.8* | *61.6* | *103.2 / 21.0* |
 
-The q4-w8a8 and CPU task scores are from the quantization matrix (`npu.md`), on an earlier build.
+The q4-w8a8 and CPU task scores are from the quantization matrix (`npu.md`), on an earlier build. Raw: `results/w4a4/gptq-*.txt`.
 
 **What this shows:**
 - **Speed is unchanged.** The NPU work is identical; only the weight codes differ.
-- **KLD falls by a third.** That closes 42% of the gap to the CPU. Each part contributes: quantizing from the Q8_0 weights, GPTQ, and keeping rounding for the two classes where GPTQ does not carry over.
-- **HellaSwag +4.25** (about 1.7 standard errors): about a third of the gap to the CPU.
-- **WinoGrande −3.4** (about 1.5 standard errors, in the wrong direction). 500 tasks cannot separate this from noise, but the result is no gain on that task.
-- **The cost:** a 26-minute offline calibration per model, and 0.7 GB of codes on disk per set.
+- **KLD falls from 0.704 to 0.440**, 48% of the gap to the CPU.
+- **Caveat on that KLD.** The reference is the CPU's Q8_0 logits, and these codes are made from the Q8_0 weights. For the 142 matmuls the QAD-Q4_0 weights are not used at all, only their file for everything else. Part of the gain is therefore moving toward the reference model: rounding from Q8_0 alone already gives 0.626.
+- **HellaSwag +3.5, WinoGrande −3.4.** Each score's own standard error is about 2.5 (HellaSwag) and 2.2 (WinoGrande). A difference between two runs has a larger one, so neither change is significant at these sizes.
+- **Task scores move less than KLD does.** WinoGrande came out at 52.0 with both GPTQ sets, which is worth watching, but a paired per-item comparison would be needed to call it.
+- **The cost:** a 29-minute offline calibration per model, and 0.7 GB of codes on disk per set.
 
-**Conclusion.** The weights' share of the loss was fixable, and GPTQ fixes a good part of it. What remains is the 4-bit activations, the mathematical limit from section 2. The 4-bit path stays a speed option:
+**Conclusion.** The weights' share of the loss was largely an implementation artefact, and GPTQ fixes much of it at no runtime cost. What remains is the 4-bit activations, the mathematical limit from section 2. The 4-bit path stays a speed option, and 8-bit compute on the Q4_0 file remains the configuration for accuracy:
 - **4-bit compute + GPTQ:** 2.2× the prefill and 1.5× the decode of 8-bit compute;
-- **8-bit compute on the Q4_0 file:** the configuration for accuracy (50.75 / 60.4, near the CPU).
+- **8-bit compute on the Q4_0 file:** 50.75 / 60.4, near the CPU.
 
 ## Next steps, if worth pursuing
 
 1. **Finer activation scales:** a scale per 512 values along K. Simulated: 15.3% → 13.7% on top of today's weights. This attacks the part GPTQ cannot reach, at the cost of 4× the int16 output to dequantize on 2048-wide matmuls, and dequantization is already about 31% of prefill time. Measure the speed cost first.
-2. **GPTQ for the two classes where it fails:** higher damping, or more calibration text, for `attn_output` and `shortconv.out_proj`, chosen on validation text as above.
+2. **A larger task evaluation** (full HellaSwag, paired per item) to tell whether the WinoGrande drop is real.
 3. **Mixed precision:** keep the most sensitive class (`ffn_down`) on W8A8. Its speed cost is unmeasured.
 4. **Training for the format:** QAD for the NPU's scheme (rotation, int4 per row, int4 activations) remains the real fix for the activation share.
 
 **Reproducing the GPTQ set** (on the board, from `~/rk-llama.cpp-lfm3`; the build command is in the header of `gptq-w4.cpp`):
 
 ```
-gptq-w4 ~/models/lfm3/LFM3-1.7B-Q8_0.gguf ~/w4codes/gptq-q8 --gptq --calib-model ~/models/lfm3/LFM3-1.7B-Q8_0.gguf \
-        --calib-text ~/wikitext-2-raw/wiki.train.raw --chunks 64
-gptq-w4 ~/models/lfm3/LFM3-1.7B-Q8_0.gguf ~/w4codes/rtn-q8 --rtn --names <the 142 names in gptq-q8>
-# mixed: attn_output and shortconv.out_proj from rtn-q8, everything else from gptq-q8 (symlinks)
-RKNPU_W4_CODES=~/w4codes/mixed llama-server -m ~/models/lfm3/LFM3-1.7B-QAD-Q4_0.gguf ...
+gptq-w4 ~/models/lfm3/LFM3-1.7B-Q8_0.gguf ~/w4codes/gptq-q8 --gptq --target ~/models/lfm3/LFM3-1.7B-QAD-Q4_0.gguf \
+        --calib-model ~/models/lfm3/LFM3-1.7B-Q8_0.gguf --calib-text ~/wikitext-2-raw/wiki.train.raw --chunks 64
+RKNPU_W4_CODES=~/w4codes/gptq-q8 llama-server -m ~/models/lfm3/LFM3-1.7B-QAD-Q4_0.gguf ...
 ```

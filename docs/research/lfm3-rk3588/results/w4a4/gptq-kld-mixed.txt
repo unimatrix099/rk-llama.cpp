@@ -1,2 +1,0 @@
-      1 RKNPU2: W4 codes: 142 tensors from /home/pi/w4codes/mixed
-KLD 0.474281

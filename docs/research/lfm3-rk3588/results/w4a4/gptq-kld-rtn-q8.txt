@@ -1,2 +1,2 @@
-      1 RKNPU2: W4 codes: 142 tensors from /home/pi/w4codes/rtn-q8
+      1 RKNPU2: W4 codes: 142 tensors from /home/pi/w4codes/rtn-q8 (lowest weight correlation 0.974)
 KLD 0.625805

@@ -1,6 +1,8 @@
 // Writes precomputed W4A4 weight codes for the RKNPU2 backend (RKNPU_W4_CODES; format in
 // ggml/src/ggml-rknpu2/rknpu2-w4-codes.h), one file per weight the backend would run on W4A4 (Q4_0 2D weights,
 // or the names given).
+// Every mode takes [--target <model.gguf>]: the GGUF the codes will run with (default: weights.gguf); each file
+// records the hash of that tensor's bytes there, and the backend uses the codes only for those exact weights.
 //   gptq-w4 <weights.gguf> <out dir> --zero  [--names a,b,...]   all-zero codes (test: proves the codes are used)
 //   gptq-w4 <weights.gguf> <out dir> --rtn   [--names a,b,...]   the backend's own rounding (test: bit identity)
 //   gptq-w4 <weights.gguf> <out dir> --gptq --calib-model <q8.gguf> --calib-text <file> [--chunks 64] [--clip c]
@@ -93,7 +95,10 @@ static bool calib_cb(struct ggml_tensor* t, bool ask, void*) {
     const std::string wn = w->name;
     if (wn.rfind("blk.", 0) != 0 || x->type != GGML_TYPE_F32 || w->ne[1] < 64) return false;
     if (ask) return true;
-    const std::string key = x->name[0] ? std::string(x->name) : wn;
+    // key: the weight's layer + the input's name. The input name alone is not unique: e.g. LFM3's attention and
+    // short-convolution outputs are unnamed reshapes, all called " (reshaped)" in every layer
+    const size_t dot = wn.find('.', 4);
+    const std::string key = wn.substr(0, dot) + "/" + (x->name[0] ? std::string(x->name) : wn);
     g_key_of[wn] = key;
     if (g_done_chunk.count(key)) return true;
     g_done_chunk.insert(key);
@@ -158,27 +163,6 @@ static bool calibrate(const char* model_path, const char* text_path, int chunks)
     return true;
 }
 
-// H (one block of B, lower triangle filled) -> T H T^T for T = FWHT(B) diag(s): full symmetric B x B
-static std::vector<double> rotate_block(const double* H, int B, const float* s) {
-    std::vector<double> M((size_t)B * B);
-    for (int i = 0; i < B; ++i)
-        for (int j = 0; j <= i; ++j) M[(size_t)i * B + j] = M[(size_t)j * B + i] = H[(size_t)i * B + j] * s[i] * s[j];
-    auto fwht_rows = [&](std::vector<double>& A) {
-        #pragma omp parallel for
-        for (int i = 0; i < B; ++i) {
-            double* d = &A[(size_t)i * B];
-            for (int h = 1; h < B; h <<= 1)
-                for (int a = 0; a < B; a += 2 * h)
-                    for (int j = a; j < a + h; ++j) { const double x = d[j], y = d[j + h]; d[j] = x + y; d[j + h] = x - y; }
-        }
-    };
-    fwht_rows(M);                                    // M T^T
-    std::vector<double> Tt((size_t)B * B);
-    for (int i = 0; i < B; ++i) for (int j = 0; j < B; ++j) Tt[(size_t)j * B + i] = M[(size_t)i * B + j];
-    fwht_rows(Tt);                                   // (T (M T^T)^T)... = T H T^T, symmetric
-    return Tt;
-}
-
 static bool gptq_tensor(const ggml_tensor* t, rknpu_w4_header& h, float clip, std::vector<float>& scales, std::vector<uint8_t>& codes) {
     auto it = g_key_of.find(t->name);
     if (it == g_key_of.end() || h.K_op != h.K || h.K_op > KSEG) return false;
@@ -195,10 +179,15 @@ static bool gptq_tensor(const ggml_tensor* t, rknpu_w4_header& h, float clip, st
     std::vector<float> sc;
     gptq::row_scales(Wr, h.N, h.K_op, clip, sc);
     std::vector<int8_t> c8((size_t)h.N * h.K_op);
+    // a.blk is K (full H) or the Hadamard block (diagonal blocks of H; exact for them, since the rotation is
+    // block-diagonal with the same blocks); either way rotate within the backend's Hadamard blocks h.hb
+    if (h.K_op % h.hb != 0 || a.blk % h.hb != 0) return false;
     const int B = a.blk, nb = h.K_op / B;
-    if (a.blk != h.hb && a.blk != h.K_op) return false;   // blocks must be the Hadamard blocks (or the whole row)
     for (int b = 0; b < nb; ++b) {
-        const std::vector<double> Hr = rotate_block(&a.H[(size_t)b * B * B], B, s.data() + (size_t)b * B);
+        std::vector<double> Hb((size_t)B * B);
+        for (int i = 0; i < B; ++i)
+            for (int j = 0; j <= i; ++j) Hb[(size_t)i * B + j] = Hb[(size_t)j * B + i] = a.H[(size_t)b * B * B + (size_t)i * B + j];
+        const std::vector<double> Hr = gptq::rotate(Hb, B, h.hb, s.data() + (size_t)b * B);
         std::vector<float> Wb((size_t)h.N * B);
         for (int r = 0; r < h.N; ++r) std::copy(Wr.begin() + (size_t)r * h.K_op + b * B, Wr.begin() + (size_t)r * h.K_op + (b + 1) * B, Wb.begin() + (size_t)r * B);
         std::vector<int8_t> cb;
@@ -218,7 +207,7 @@ int main(int argc, char** argv) {
     }
     const std::string out = argv[2], mode = argv[3];
     std::set<std::string> names;
-    const char *calib_model = nullptr, *calib_text = nullptr;
+    const char *calib_model = nullptr, *calib_text = nullptr, *target = argv[1];
     int chunks = 64;
     float clip = rknpu2_calibration::b_clip_factor();
     for (int i = 4; i + 1 < argc; ++i) {
@@ -230,6 +219,7 @@ int main(int argc, char** argv) {
         if (strcmp(argv[i], "--calib-text") == 0) calib_text = argv[i + 1];
         if (strcmp(argv[i], "--chunks") == 0) chunks = atoi(argv[i + 1]);
         if (strcmp(argv[i], "--clip") == 0) clip = (float)atof(argv[i + 1]);
+        if (strcmp(argv[i], "--target") == 0) target = argv[i + 1];
     }
     const auto t0 = std::chrono::steady_clock::now();
     if (mode == "--gptq") {
@@ -242,6 +232,11 @@ int main(int argc, char** argv) {
     gguf_init_params gp = { false, &ctx };
     gguf_context* g = gguf_init_from_file(argv[1], gp);
     if (!g) { fprintf(stderr, "cannot read %s\n", argv[1]); return 1; }
+    ggml_context* tctx = ctx;
+    if (strcmp(target, argv[1]) != 0) {
+        gguf_init_params tp = { false, &tctx };
+        if (!gguf_init_from_file(target, tp)) { fprintf(stderr, "cannot read %s\n", target); return 1; }
+    }
     int written = 0;
     for (int64_t i = 0; i < gguf_get_n_tensors(g); ++i) {
         const char* name = gguf_get_tensor_name(g, i);
@@ -256,6 +251,9 @@ int main(int argc, char** argv) {
         h.K_op = rknpu2_calibration::hadamard_k_op(h.K);
         h.hb = rknpu2_calibration::hadamard_block_len(h.K);
         h.seed = rknpu_w4_sign_seed(name, h.K_op, shared_signs());
+        const ggml_tensor* tt = ggml_get_tensor(tctx, name);
+        if (!tt || tt->ne[0] != t->ne[0] || tt->ne[1] != t->ne[1]) { fprintf(stderr, "%s: not in %s with this shape\n", name, target); return 1; }
+        h.data_hash = rknpu_w4_data_hash(tt->data, ggml_nbytes(tt));
         std::vector<float> scales;
         std::vector<uint8_t> codes((size_t)h.N * (h.K_op / 2), 0);
         if (mode == "--zero") {
