@@ -26,6 +26,7 @@ LFM3-1.7B and LFM3-VL-2B run on the RK3588 NPU through the RKNPU2 backend. Compa
   - `docs/backend/rknpu2-lfm3/guard-lfm3.sh`: unit tests, offload census (also with a unified KV cache), KLD, kernel tests (flash attention, RoPE, GLU, fused FFN), a ~26k-token prompt through the default server, and a tool-call server smoke test.
   - `vl-census.sh`: the vision tower offload.
 - **Raw results:** `results/npu/`.
+- **Engineering record** (every change, test and benchmark command): [`docs/backend/rknpu2-lfm3/README.md`](../../backend/rknpu2-lfm3/README.md).
 
 ## Quantization matrix (LFM3-1.7B)
 

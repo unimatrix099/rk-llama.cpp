@@ -19,9 +19,11 @@ is still to do.
 The fork's NPU path (W4A4) costs Gemma **5–12 points** on the benchmarks compared with the same Q4_0 model on the
 CPU. The handover documents report only perplexity (27.14) and KLD (0.61), which hide this.
 
-**LFM3 on the NPU** (branch `feat/lfm3-npu`, Q8_0 on W8A8): accuracy matches the CPU within noise, prefill is 3.4× faster
-(347 vs 103 t/s at 512 tokens, 163 vs 48 at 32k), and decode is 16.3 vs 21.0 t/s at short context and 5.9 vs 2.7 at 32k.
-LFM3-VL with the vision tower on the NPU scores 30/30 at 3.45 s per image. See [npu.md](npu.md).
+**LFM3 on the NPU** (branch `feat/lfm3-npu`, Q8_0 on W8A8): accuracy matches the CPU within noise except Winogrande
+(3.4 points lower), prefill is 3.4× faster (347 vs 103 t/s at 512 tokens, 163 vs 48 at 32k), and decode is 16.3 vs 21.0 t/s
+at short context and 5.9 vs 2.7 at 32k. The default `llama-server` answers prompts up to 32 772 tokens. LFM3-VL with the
+vision tower on the NPU scores 30/30 at 3.38 s per image. See [npu.md](npu.md); the engineering record (changes, tests,
+how to re-run) is [docs/backend/rknpu2-lfm3/README.md](../../backend/rknpu2-lfm3/README.md).
 
 ## Setup
 
