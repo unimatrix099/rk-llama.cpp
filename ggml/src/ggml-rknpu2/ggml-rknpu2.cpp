@@ -8,6 +8,7 @@
 #include "rknpu2-configuration.h"
 #include "rknpu2-dispatch-pool.h"
 #include "rknpu2-native-layout.h"
+#include "rknpu2-w4-codes.h"
 
 #include <rknn_api.h>
 #include <rknn_matmul_api.h>
@@ -180,6 +181,8 @@ private:
 };
 static IOMMUDomainManager g_domain_manager;
 
+
+
 // M-dependent routing threshold (RKNPU_CPU_DECODE env variable).
 // When set to M > 0, MUL_MAT ops whose batch dimension is below M are
 // rejected by supports_op so the scheduler runs them on the CPU backend.
@@ -297,6 +300,44 @@ static std::vector<MatrixSegmentK> compute_k_segments(int K_op, int k_limit, int
         offset += size;
     }
     return segments;
+}
+
+static bool rknpu_shared_signs() {
+    static const bool v = []() {
+        const char* e = std::getenv("RKNPU_SHARED_SIGNS");
+        return e != nullptr && std::atoi(e) == 1;
+    }();
+    return v;
+}
+
+// RKNPU_W4_CODES=<dir>: W4A4 weights take their int4 codes and per-row scales from <dir>/<name>.w4 (made
+// offline, e.g. by GPTQ: docs/backend/rknpu2-w4a4-sim/gptq-w4.cpp; format in rknpu2-w4-codes.h) instead of
+// rounding the rotated weight here. A file is used only if its K, K_op, N, Hadamard block and sign seed are
+// this backend's own for the tensor; otherwise the tensor is rounded as usual, with a warning.
+static std::atomic<int> g_w4_codes_loaded{0};
+static const char* rknpu_w4_codes_dir() {
+    static const char* d = []() -> const char* {
+        const char* e = std::getenv("RKNPU_W4_CODES");
+        return (e && *e) ? e : nullptr;
+    }();
+    return d;
+}
+static bool rknpu_w4_codes_load(const char* name, int K, int K_op, int N, int hb, uint64_t seed,
+                                const std::vector<MatrixSegmentK>& ksegs, rknpu_w4_header& h,
+                                std::vector<float>& scales, std::vector<uint8_t>& codes) {
+    const char* dir = rknpu_w4_codes_dir();
+    if (!dir || name[0] == '\0') return false;
+    if (!rknpu_w4_read(std::string(dir) + "/" + name + ".w4", h, scales, codes)) return false;
+    bool chunks_ok = true;   // each backend K segment must lie inside one scale chunk
+    for (const auto& ks : ksegs) chunks_ok = chunks_ok && (h.kseg == 0 || (ks.offset_k % h.kseg == 0 && ks.size_k <= h.kseg));
+    const char* bad = h.K != K ? "K" : h.K_op != K_op ? "K_op" : h.N != N ? "N" : h.hb != hb ? "Hadamard block" :
+                      h.seed != seed ? "sign seed" : !chunks_ok ? "K segment" : nullptr;
+    if (bad) {
+        fprintf(stderr, "RKNPU2: W4 codes for %s ignored (%s mismatch)\n", name, bad);
+        return false;
+    }
+    g_w4_codes_loaded++;
+    return true;
 }
 
 // --- Structs ---
@@ -3218,6 +3259,10 @@ static void rknpu_flash_attn(ggml_backend_rknpu_context* bctx, struct ggml_tenso
 static enum ggml_status ggml_backend_rknpu_graph_compute_impl(ggml_backend_t backend, struct ggml_cgraph* cgraph);
 
 static enum ggml_status ggml_backend_rknpu_graph_compute(ggml_backend_t backend, struct ggml_cgraph* cgraph) {
+    static std::once_flag w4_report;
+    std::call_once(w4_report, []() {
+        if (rknpu_w4_codes_dir()) fprintf(stderr, "RKNPU2: W4 codes: %d tensors from %s\n", g_w4_codes_loaded.load(), rknpu_w4_codes_dir());
+    });
     if (!g_rknpu_profile.on) return ggml_backend_rknpu_graph_compute_impl(backend, cgraph);
     auto t0 = std::chrono::steady_clock::now();
     auto st = ggml_backend_rknpu_graph_compute_impl(backend, cgraph);
@@ -4717,7 +4762,6 @@ static void ggml_backend_rknpu_buffer_set_tensor(ggml_backend_buffer_t buffer, s
             // seeds change with ASLR, making W4A4_HADAMARD results
             // unreproducible across runs and builds. Fall back to the
             // address only for unnamed tensors.
-            uint64_t seed = 1469598103934665603ull;
             // RKNPU_SHARED_SIGNS=1: seed from K instead, so every weight
             // with the same K shares one sign vector. The rotation only has
             // to be consistent between a matmul's A and B, not unique per
@@ -4726,19 +4770,9 @@ static void ggml_backend_rknpu_buffer_set_tensor(ggml_backend_buffer_t buffer, s
             // gate/up, all have K=2560 on E4B). This flag exists to measure
             // whether correlating those tensors' quantization error costs
             // anything before the reuse cache is built. See #3h.
-            static const bool shared_signs = []() {
-                const char* e = std::getenv("RKNPU_SHARED_SIGNS");
-                return e != nullptr && std::atoi(e) == 1;
-            }();
-            if (shared_signs) {
-                seed = (seed ^ (uint64_t)K_op) * 1099511628211ull;
-            } else if (tensor->name[0] != '\0') {
-                for (const char* c = tensor->name; *c; ++c) {
-                    seed = (seed ^ (uint8_t)*c) * 1099511628211ull;
-                }
-            } else {
-                seed = reinterpret_cast<uintptr_t>(tensor);
-            }
+            const uint64_t seed = (rknpu_shared_signs() || tensor->name[0] != '\0')
+                ? rknpu_w4_sign_seed(tensor->name, K_op, rknpu_shared_signs())
+                : (uint64_t)reinterpret_cast<uintptr_t>(tensor);
             std::mt19937 gen((std::mt19937::result_type)seed);
             std::uniform_int_distribution<int> distrib(0, 1);
 
@@ -4792,6 +4826,12 @@ static void ggml_backend_rknpu_buffer_set_tensor(ggml_backend_buffer_t buffer, s
         // scale == amax/127 (see the note in rknpu2-calibration.h)
         const float pc_divisor = b_int4 ? 7.0f : 127.0f;
         const float pc_clip    = b_int4 ? rknpu2_calibration::b_clip_factor() : 1.0f;
+        std::vector<float> w4_scales;
+        std::vector<uint8_t> w4_codes;
+        rknpu_w4_header w4_h;
+        const bool w4_codes_used = b_int4 && per_channel && pipeline->use_hadamard &&
+            rknpu_w4_codes_load(tensor->name, K, K_op, N, rknpu2_calibration::hadamard_block_len(K),
+                                rknpu_w4_sign_seed(tensor->name, K_op, rknpu_shared_signs()), k_segments, w4_h, w4_scales, w4_codes);
 
         // Processing individual segments block-by-block
         size_t k_idx = 0;
@@ -4799,10 +4839,26 @@ static void ggml_backend_rknpu_buffer_set_tensor(ggml_backend_buffer_t buffer, s
             for (const auto& n_seg : n_segments) {
                 if (n_seg.size_n == 0) continue;
 
-                // Dequantizing the block
-                dequantize_tensor_segment(seg_fp32, tensor, ctx, data, K, N, K_op, k_seg, n_seg, pipeline->use_hadamard);
+                // Dequantizing the block (not needed when precomputed codes replace the rounding)
+                if (!w4_codes_used) {
+                    dequantize_tensor_segment(seg_fp32, tensor, ctx, data, K, N, K_op, k_seg, n_seg, pipeline->use_hadamard);
+                }
 
-                if (per_channel) {
+                if (w4_codes_used) {
+                    const size_t row_bytes = (size_t)k_seg.size_k / 2;
+                    seg_npu.resize((size_t)n_seg.size_n * row_bytes);
+                    for (int i = 0; i < n_seg.size_n; ++i) {
+                        uint8_t* out_row = seg_npu.data() + (size_t)i * row_bytes;
+                        const int global_n = n_seg.offset_n + i;
+                        if (global_n < N) {
+                            memcpy(out_row, w4_codes.data() + (size_t)global_n * (K_op / 2) + k_seg.offset_k / 2, row_bytes);
+                            const size_t chunk = w4_h.kseg > 0 ? (size_t)(k_seg.offset_k / w4_h.kseg) : 0;
+                            tensor_block_scales[k_idx * (size_t)N + global_n] = w4_scales[chunk * N + global_n];
+                        } else {
+                            memset(out_row, 0, row_bytes);   // padded rows: zero codes, as the rounding path makes them
+                        }
+                    }
+                } else if (per_channel) {
                     const size_t row_bytes = b_int4 ? (size_t)k_seg.size_k / 2
                                                     : (size_t)k_seg.size_k;
                     seg_npu.resize((size_t)n_seg.size_n * row_bytes);
