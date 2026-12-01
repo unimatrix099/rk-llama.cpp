@@ -1,0 +1,2 @@
+      1 RKNPU2: W4 codes: 142 tensors from /home/pi/w4codes/rtn-q8
+KLD 0.625805

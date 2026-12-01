@@ -11,7 +11,7 @@
   - a single bad layer: the damage is spread across every weight class;
   - clip retuning: helps by up to 13% and is noisy.
 
-**Expected ceiling.** Fixing the weights takes the per-matmul error from 15.3% to about 11.5%, the activation-only level, against 6.3% for the CPU's Q4_0. Parity with the CPU is out of reach on the 4-bit path, but a large part of the gap should close. That needs the end-to-end experiment under *Next step* to confirm.
+**Measured fix.** GPTQ-rounded weights, loaded through `RKNPU_W4_CODES` at unchanged NPU speed, cut KLD from 0.704 to 0.474. That closes 42% of the gap to the CPU's 0.159. HellaSwag rises from 40.75 to 45.0, but WinoGrande does not improve (55.4 → 52.0, within noise). The 4-bit path stays well short of the CPU (52.8 / 61.6) and of 8-bit compute on the same file (50.75 / 60.4). See *GPTQ end to end*.
 
 All measurements: Orange Pi 5 Ultra, branch `feat/lfm3-npu` at `f5f6b2b`, LFM3-1.7B. The tools are in `docs/backend/rknpu2-w4a4-sim/`.
 
@@ -172,28 +172,52 @@ Per-matmul error on the wikitext-2 **test** activations, which calibration never
 
 The plan's offline gate required both a mean ≤ 14.3% (met) and no tensor worse by more than 0.5 points (not met). By the plan's rule, the end-to-end measurement (KLD, HellaSwag, speed) was not run.
 
-**Options from here:**
-- **Class choice on validation text:** GPTQ for the seven classes that improve, rounding for `attn_output` and `shortconv.out_proj`. To stay honest, the choice must be made on a third text, `wiki.valid.raw`, not on the test text.
-- **Higher damping** (e.g. 10%) for the two failing classes, also checked on validation text.
-- **End to end with the set as it is:** the mean improvement may well outweigh the two classes. Only KLD can tell.
+**What was done next (option 1):**
+- **Class choice on validation text.** Every candidate (rounding or GPTQ, from the Q4_0 or the Q8_0 weights) was scored on activations from `wiki.valid.raw`, not the test text (`results/w4a4/codes-valid.csv`). Validation picked:
+  - GPTQ from Q8_0 for seven classes;
+  - rounding from Q8_0 for `attn_output` and `shortconv.out_proj`, where it beats both GPTQ and today's codes.
+- **The mixed set on the test text:** mean error 12.1% (today 15.3%), and no tensor worse than today; the least-improved tensor still gains 0.7 points (`results/w4a4/codes-mixed-test.csv`).
 
-## Next step, if worth pursuing
+## GPTQ end to end
 
-**1. GPTQ end to end:**
-- Accumulate H = XᵀX per matmul input over about 32k tokens of calibration text, in memory, during a CPU prefill.
-- Run GPTQ per weight in its rotated basis.
-- Write the int4 codes and per-row scales (about 0.85 GB for LFM3-1.7B).
-- Teach the backend's packing loop to load those codes instead of rounding (`RKNPU_W4_CODES=<dir>`).
+Board, `feat/w4a4-gptq` at `ff472c7`. Model: LFM3-1.7B QAD-Q4_0 on the NPU's W4A4 path. The weight codes come from `RKNPU_W4_CODES`; everything else is unchanged. The tasks and speed for today's path were re-run on the same build, so the comparison is paired.
 
-The NPU code and runtime cost don't change. This measures how much of the 0.70 → 0.16 KLD gap the weights account for. Expected from the simulation: the per-matmul error falls from 15.3% toward 11.5%. This needs disk space on the board; it currently has 0.7 GB free.
+| Weight codes | KLD (c512 × 8) | HellaSwag 400 | WinoGrande 500 | pp512 / tg32 t/s |
+|---|---|---|---|---|
+| today (round to nearest, Q4_0) | 0.704 | 40.75 | 55.4 | 771.9 / 24.71 |
+| round to nearest, Q8_0 | 0.626 | | | |
+| GPTQ, Q4_0 | 0.650 | | | |
+| GPTQ, Q8_0 | 0.576 | | | |
+| **mixed (chosen on validation text)** | **0.474** | **45.00** | 52.0 | 773.4 / 24.79 |
+| *8-bit compute, Q4_0 file (q4-w8a8)* | *0.126 (4 chunks)* | *50.75* | *60.4* | *345.9 / 16.35* |
+| *CPU, Q4_0 file* | *0.159* | *52.8* | *61.6* | *103.2 / 21.0* |
 
-**2. Finer activation scales**, a scale per 512 values along K:
-- the error falls from 15.3% to 13.7%;
-- costs 4 K-segments, so 4× the int16 output to dequantize on 2048-wide matmuls;
-- dequantization is already about 31% of prefill time.
+The q4-w8a8 and CPU task scores are from the quantization matrix (`npu.md`), on an earlier build.
 
-Worth measuring only after step 1.
+**What this shows:**
+- **Speed is unchanged.** The NPU work is identical; only the weight codes differ.
+- **KLD falls by a third.** That closes 42% of the gap to the CPU. Each part contributes: quantizing from the Q8_0 weights, GPTQ, and keeping rounding for the two classes where GPTQ does not carry over.
+- **HellaSwag +4.25** (about 1.7 standard errors): about a third of the gap to the CPU.
+- **WinoGrande −3.4** (about 1.5 standard errors, in the wrong direction). 500 tasks cannot separate this from noise, but the result is no gain on that task.
+- **The cost:** a 26-minute offline calibration per model, and 0.7 GB of codes on disk per set.
 
-**3. Mixed precision:** the NPU modes are per tensor, so 8-bit can go where it buys the most per unit of speed. From section 1, keeping `ffn_down` on W8A8 alone takes KLD from 0.70 to 0.59. Its speed cost is unmeasured.
+**Conclusion.** The weights' share of the loss was fixable, and GPTQ fixes a good part of it. What remains is the 4-bit activations, the mathematical limit from section 2. The 4-bit path stays a speed option:
+- **4-bit compute + GPTQ:** 2.2× the prefill and 1.5× the decode of 8-bit compute;
+- **8-bit compute on the Q4_0 file:** the configuration for accuracy (50.75 / 60.4, near the CPU).
 
-**The real fix: a model trained for this format.** QAD for the NPU's scheme (rotation + int4 per row + int4 activations) would be the analogue of what LiquidAI did for Q4_0. It needs training, not inference work.
+## Next steps, if worth pursuing
+
+1. **Finer activation scales:** a scale per 512 values along K. Simulated: 15.3% → 13.7% on top of today's weights. This attacks the part GPTQ cannot reach, at the cost of 4× the int16 output to dequantize on 2048-wide matmuls, and dequantization is already about 31% of prefill time. Measure the speed cost first.
+2. **GPTQ for the two classes where it fails:** higher damping, or more calibration text, for `attn_output` and `shortconv.out_proj`, chosen on validation text as above.
+3. **Mixed precision:** keep the most sensitive class (`ffn_down`) on W8A8. Its speed cost is unmeasured.
+4. **Training for the format:** QAD for the NPU's scheme (rotation, int4 per row, int4 activations) remains the real fix for the activation share.
+
+**Reproducing the GPTQ set** (on the board, from `~/rk-llama.cpp-lfm3`; the build command is in the header of `gptq-w4.cpp`):
+
+```
+gptq-w4 ~/models/lfm3/LFM3-1.7B-Q8_0.gguf ~/w4codes/gptq-q8 --gptq --calib-model ~/models/lfm3/LFM3-1.7B-Q8_0.gguf \
+        --calib-text ~/wikitext-2-raw/wiki.train.raw --chunks 64
+gptq-w4 ~/models/lfm3/LFM3-1.7B-Q8_0.gguf ~/w4codes/rtn-q8 --rtn --names <the 142 names in gptq-q8>
+# mixed: attn_output and shortconv.out_proj from rtn-q8, everything else from gptq-q8 (symlinks)
+RKNPU_W4_CODES=~/w4codes/mixed llama-server -m ~/models/lfm3/LFM3-1.7B-QAD-Q4_0.gguf ...
+```

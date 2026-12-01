@@ -60,7 +60,7 @@ The fallback rule picks the lowest KLD: **q8-w8a8-lm8**.
 
 ### The other configurations
 
-- **q4-w4a4** is the speed option: 7.5× the CPU's prefill, and faster decode. It costs 11.5 HellaSwag points. [w4a4-accuracy.md](w4a4-accuracy.md) breaks the loss down: about half is the 4-bit activations (a mathematical limit), about half the re-rounding of the weights (fixable, e.g. with GPTQ).
+- **q4-w4a4** is the speed option: 7.5× the CPU's prefill, and faster decode. It costs 11.5 HellaSwag points. [w4a4-accuracy.md](w4a4-accuracy.md) breaks the loss down: about half is the 4-bit activations (a mathematical limit), about half the re-rounding of the weights. GPTQ-rounded weights (`RKNPU_W4_CODES`, made offline by `gptq-w4`) fix part of the weight share at unchanged speed: KLD 0.704 → 0.474, HellaSwag 40.75 → 45.0, WinoGrande 55.4 → 52.0 (noise).
 - **q4-w8a8** matches Q8_0's speed, with a KLD of 0.126 (about the CPU Q4's) and HellaSwag/Winogrande within noise of the CPU. It uses half the weight memory. It is the choice when RAM matters; see *Server*.
 
 ## Speed
