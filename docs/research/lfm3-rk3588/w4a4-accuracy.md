@@ -133,6 +133,50 @@ GPTQ quantizes a weight row column by column and pushes each column's rounding e
 
 **Out of sample** (calibrated on 1,536 tokens of wikitext-2 train, scored on the test text), it gained nothing on `blk.6.ffn_gate` (14.77% vs 14.73%). The calibration was too small: 1,536 rows for a 2,048-dimensional Hessian leaves it rank-deficient. GPTQ normally calibrates on 10⁵ tokens or more. The board's disk filled up at about 3 GB of dumps, so a proper run must accumulate H in memory instead of storing activations.
 
+### GPTQ out of sample, at scale
+
+The follow-up plan (`docs/superpowers/plans/2026-12-01-w4a4-gptq.md`) built the real thing:
+- `gptq-w4` accumulates H over 64 × 512 tokens of wikitext-2 train in memory (73 distinct inputs, 2.4 GB) and runs GPTQ per weight;
+- the backend loads the result through `RKNPU_W4_CODES`.
+
+Round-to-nearest codes written the same way reproduce today's KLD bit for bit (LFM3 0.704371, Gemma 0.604695), so the plumbing is exact. Each set takes 26 minutes on the board.
+
+**Correction to the in-sample result above.** That figure used 512 calibration rows for a 2,048-dimensional H. With fewer rows than dimensions, GPTQ hides error in directions the samples never visit, so the 15.9% → 7.9% is inflated. The unit test now scores GPTQ on held-out samples (`test-gptq.cpp`).
+
+Per-matmul error on the wikitext-2 **test** activations, which calibration never saw (142 tensors, `results/w4a4/codes-gptq.csv`):
+
+| Codes | Mean error |
+|---|---|
+| CPU, the Q4_0 file | 6.3% |
+| W4A4 today (round to nearest, Q4_0 source) | 15.3% |
+| round to nearest, Q8_0 source | 13.9% |
+| GPTQ, Q4_0 source | 13.9% |
+| **GPTQ, Q8_0 source** | **12.4%** |
+
+| Class | Today | GPTQ Q4_0 source | GPTQ Q8_0 source |
+|---|---|---|---|
+| attn_q | 15.9 | 13.4 | 11.6 |
+| attn_k | 14.2 | 12.1 | 10.3 |
+| attn_v | 18.6 | 15.7 | 13.5 |
+| attn_output | 16.2 | **18.0** | **17.0** |
+| shortconv.in_proj | 12.8 | 11.1 | 9.8 |
+| shortconv.out_proj | 11.1 | **12.2** | 11.1 |
+| ffn_gate | 13.8 | 12.3 | 10.9 |
+| ffn_up | 19.7 | 17.5 | 15.5 |
+| ffn_down | 14.3 | 12.8 | 11.6 |
+
+**What this shows:**
+- GPTQ from the Q8_0 weights removes about 2.9 of the 9 points between the NPU and the CPU, and does better than rounding from Q8_0 alone (13.9%).
+- It makes `attn_output` worse and leaves `shortconv.out_proj` even. 15 tensors end up more than 0.5 points worse than today (worst: `blk.15.shortconv.out_proj`, +1.6).
+- Those two classes take the output of a mixing step (attention, the short convolution) as input. Their calibration Hessian evidently does not carry over to new text at 1% damping.
+
+The plan's offline gate required both a mean ≤ 14.3% (met) and no tensor worse by more than 0.5 points (not met). By the plan's rule, the end-to-end measurement (KLD, HellaSwag, speed) was not run.
+
+**Options from here:**
+- **Class choice on validation text:** GPTQ for the seven classes that improve, rounding for `attn_output` and `shortconv.out_proj`. To stay honest, the choice must be made on a third text, `wiki.valid.raw`, not on the test text.
+- **Higher damping** (e.g. 10%) for the two failing classes, also checked on validation text.
+- **End to end with the set as it is:** the mean improvement may well outweigh the two classes. Only KLD can tell.
+
 ## Next step, if worth pursuing
 
 **1. GPTQ end to end:**

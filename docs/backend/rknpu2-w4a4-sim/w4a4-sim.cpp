@@ -11,8 +11,12 @@
 //  - INT4 x INT4 accumulated by the NPU into INT16 (RKNN_INT4_MM_INT4_TO_INT16)
 // Variants change one thing at a time (see main). Usage:
 //   w4a4-sim <q8.gguf> <q4.gguf> <act dir> <weight name>...    -> CSV lines
+//   CAL_DIRS=<dir>,...   GPTQ variants calibrated on those activation dumps (GPTQ_ONLY=1: only those)
+//   CODES_DIRS=<dir>,... the error of stored code sets (RKNPU_W4_CODES format; CODES_ONLY=1: only those)
+// Build: add -I<repo>/ggml/src/ggml-rknpu2 for rknpu2-w4-codes.h
 #include "ggml.h"
 #include "gguf.h"
+#include "rknpu2-w4-codes.h"
 
 #include <algorithm>
 #include <cmath>
@@ -304,6 +308,48 @@ static double gptq_err(const std::string& name, Mat& X, Mat& XC, Mat& W, const s
     return rel_err(y, ref);
 }
 
+
+// error of a stored code set (RKNPU_W4_CODES format) on the eval activations, with the backend's activation
+// path: signs from the file's seed, block Hadamard, int4 per row per K chunk (clip 0.9), scales applied per chunk
+static double codes_err(const std::string& dir, const std::string& name, Mat& X, const std::vector<double>& ref) {
+    rknpu_w4_header h; std::vector<float> wsc; std::vector<uint8_t> wc;
+    if (!rknpu_w4_read(dir + "/" + name + ".w4", h, wsc, wc) || h.K != X.K) return -1;
+    std::vector<float> s(h.K_op, 1.0f);
+    std::mt19937 gen((std::mt19937::result_type)h.seed);
+    std::uniform_int_distribution<int> d(0, 1);
+    for (int k = 0; k < h.K_op; ++k) s[k] = d(gen) == 0 ? -1.0f : 1.0f;
+    Mat XT = transform(X, s, h.K_op, h.hb);
+    const int seg = h.kseg > 0 ? h.kseg : h.K_op, nseg = (h.K_op + seg - 1) / seg;
+    std::vector<int8_t> ca(XT.v.size()); std::vector<float> sa((size_t)X.rows * nseg);
+    for (int r = 0; r < X.rows; ++r)
+        for (int g = 0; g < nseg; ++g) {
+            const int off = g * seg, len = std::min(seg, h.K_op - off);
+            const float* x = XT.row(r) + off;
+            float amax = 0; for (int k = 0; k < len; ++k) amax = std::max(amax, std::fabs(x[k]));
+            const float sc = amax == 0 ? 1.0f : 0.9f * amax / 7.0f;
+            sa[(size_t)r * nseg + g] = sc;
+            for (int k = 0; k < len; ++k) ca[(size_t)r * h.K_op + off + k] = (int8_t)std::max(-7, std::min(7, (int)std::round(x[k] / sc)));
+        }
+    std::vector<int8_t> cw((size_t)h.N * h.K_op);
+    for (size_t i = 0; i < wc.size(); ++i) { cw[2 * i] = (int8_t)(wc[i] << 4) >> 4; cw[2 * i + 1] = (int8_t)wc[i] >> 4; }
+    const int R = X.rows, N = h.N;
+    std::vector<double> y((size_t)R * N);
+    #pragma omp parallel for collapse(2)
+    for (int r = 0; r < R; ++r)
+        for (int n = 0; n < N; ++n) {
+            double acc = 0;
+            for (int g = 0; g < nseg; ++g) {
+                const int off = g * seg, len = std::min(seg, h.K_op - off);
+                int32_t a32 = 0;
+                for (int k = 0; k < len; ++k) a32 += (int32_t)ca[(size_t)r * h.K_op + off + k] * cw[(size_t)n * h.K_op + off + k];
+                const float wscale = wsc[(size_t)(h.kseg > 0 ? g : 0) * N + n];
+                acc += (double)std::max(-32768, std::min(32767, a32)) * sa[(size_t)r * nseg + g] * wscale;
+            }
+            y[(size_t)r * N + n] = acc / h.hb;
+        }
+    return rel_err(y, ref);
+}
+
 int main(int argc, char** argv) {
     if (argc < 5) { fprintf(stderr, "usage: %s q8.gguf q4.gguf act_dir name...\n", argv[0]); return 2; }
     ggml_context *c8 = nullptr, *c4 = nullptr;
@@ -340,6 +386,17 @@ int main(int argc, char** argv) {
         const std::vector<double> ref = matmul_fp(X, W8);
         const double e4 = rel_err(matmul_fp(X, W4), ref);
         printf("%s,%d,%d,cpu_q4,%.5f,,,,\n", name.c_str(), X.K, W8.rows, e4);
+        if (const char* cd = std::getenv("CODES_DIRS")) {
+            std::string d = cd;
+            for (size_t p = 0; p <= d.size();) {
+                size_t q = d.find(',', p); if (q == std::string::npos) q = d.size();
+                const std::string dir = d.substr(p, q - p);
+                printf("%s,%d,%d,codes:%s,%.5f,,,,\n", name.c_str(), X.K, W8.rows, dir.c_str(), codes_err(dir, name, X, ref));
+                p = q + 1;
+            }
+            fflush(stdout);
+            if (std::getenv("CODES_ONLY")) continue;
+        }
         if (std::getenv("CAL_DIRS")) {
             Mat XC = load_cal(name);
             if (XC.rows) {
