@@ -150,6 +150,13 @@ const Rknpu2HardwarePipeline* Rknpu2DeviceConfig::resolve_op_support(const struc
         if (type_name == ggml_type_name(w_tensor->type)) return nullptr;
     }
 
+    // The Q8_0 LM head (only it: models stored entirely in Q8_0 have many Q8_0 weights, and the
+    // re-scoring keeps one host copy, so it must be the vocabulary projection)
+    if (lmhead_w4 && !use_custom_pattern && w_tensor->type == GGML_TYPE_Q8_0 &&
+        (name == "output.weight" || name == "token_embd.weight")) {
+        return find_pipeline("W4A4_HADAMARD");
+    }
+
     // Selecting the pipeline cyclically based on the defined pattern
     int seq_id = tensor_sequence_map[name];
     size_t pattern_idx = seq_id % pattern.size();
@@ -283,13 +290,14 @@ Rknpu2ConfigManager::Rknpu2ConfigManager() {
 
     // Defining default quantization sequences for each supported ggml_type
     rk3588_config.default_patterns[(int)GGML_TYPE_F16]  = {"W16A16_STANDARD"};
-    // RKNPU_LMHEAD_W4 (default 1): Q8_0 weights (in the Gemma-4 GGUFs only the tied LM head) on W4A4; the
-    // backend then re-scores the near-top logits exactly from the Q8_0 bytes (decode research #1r)
+    // RKNPU_LMHEAD_W4 (default 1): a Q8_0 LM head on W4A4 (see resolve_op_support); the backend then
+    // re-scores the near-top logits exactly from the Q8_0 bytes (decode research #1r)
     static const bool lmhead_w4 = []() {
         const char* e = std::getenv("RKNPU_LMHEAD_W4");
         return e == nullptr || std::atoi(e) != 0;
     }();
-    rk3588_config.default_patterns[(int)GGML_TYPE_Q8_0] = lmhead_w4 ? std::vector<std::string>{"W4A4_HADAMARD"} : std::vector<std::string>{"W8A8_STANDARD"};
+    rk3588_config.lmhead_w4 = lmhead_w4;
+    rk3588_config.default_patterns[(int)GGML_TYPE_Q8_0] = {"W8A8_STANDARD"};
     // BF16 weights (Gemma-4's per_layer_model_proj, 2560x10752) otherwise
     // run on the CPU, where ggml has no SIMD bf16 GEMM: at pp512 that one
     // tensor was a third of all CPU samples. int8 per-channel is the

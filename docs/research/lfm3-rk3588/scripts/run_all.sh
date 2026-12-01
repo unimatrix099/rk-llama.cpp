@@ -2,9 +2,14 @@
 # Runs every LFM3 test on the board. CPU only (upstream llama.cpp), A76 cores, 4 threads.
 # Usage: run_all.sh [section ...]   sections: bench text vl d1 audio omni   (default: all)
 ulimit -n 65536
-L=~/llama.cpp-upstream/build/bin
+# BIN: the build (default upstream CPU; ~/rk-llama.cpp-lfm3/build/bin for the NPU branch). TEXTM/VLM/D1M pick
+# the model files and RUNENV/D1ENV the backend environment (e.g. RKNPU_HYBRID=W8A8_STANDARD for a Q4_0 file)
+L=${BIN:-~/llama.cpp-upstream/build/bin}
+RUNENV=${RUNENV:-X=1}; D1ENV=${D1ENV:-$RUNENV}
+VLARGS=${VLARGS:-}   # extra args for the vision servers, e.g. "-mmdev RKNPU" (vision tower on the NPU)
 M=~/models/lfm3
 T=~/lfm3-tests
+TEXTM=${TEXTM:-LFM3-1.7B-QAD-Q4_0}; VLM=${VLM:-LFM3-VL-2B-QAD-Q4_0}; D1M=${D1M:-d1-2B-Q4_0}
 PY=~/venv-lfm3/bin/python
 PORT=8099
 mkdir -p $T
@@ -12,7 +17,7 @@ cd $T
 
 serve() {  # serve <log-name> <args...>
   local name=$1; shift
-  taskset -c 4-7 $L/llama-server --port $PORT -t 4 -c 8192 --no-webui "$@" > $T/server-$name.txt 2>&1 &
+  env ${SRVENV:-$RUNENV} taskset -c 4-7 $L/llama-server --port $PORT -t 4 -c 8192 --no-webui "$@" > $T/server-$name.txt 2>&1 &
   SRV=$!
   for i in $(seq 1 120); do
     curl -sf http://127.0.0.1:$PORT/health > /dev/null && { echo "== $name up after ${i}s, RSS $(ps -o rss= -p $SRV | awk '{printf "%.0f MiB", $1/1024}')"; return 0; }
@@ -33,16 +38,16 @@ bench)
   done ;;
 text)
   echo "######## LFM3-1.7B: tool calling"
-  serve text -m $M/LFM3-1.7B-QAD-Q4_0.gguf --jinja && { $PY lfm3test.py text-tools $PORT; rss; stop; } ;;
+  serve text -m $M/$TEXTM.gguf --jinja && { $PY lfm3test.py text-tools $PORT; rss; stop; } ;;
 textnr)
   echo "######## LFM3-1.7B: tool calling, --reasoning off"
-  serve textnr -m $M/LFM3-1.7B-QAD-Q4_0.gguf --jinja --reasoning off && { $PY lfm3test.py text-tools $PORT; stop; } ;;
+  serve textnr -m $M/$TEXTM.gguf --jinja --reasoning off && { $PY lfm3test.py text-tools $PORT; stop; } ;;
 vl)
   echo "######## LFM3-VL-2B: images"
-  serve vl -m $M/LFM3-VL-2B-QAD-Q4_0.gguf --mmproj $M/mmproj-LFM3-VL-2B-Q8_0.gguf --jinja && { $PY lfm3test.py vision $PORT; $PY lfm3test.py vision-tool $PORT; rss; stop; } ;;
+  serve vl -m $M/$VLM.gguf --mmproj $M/mmproj-LFM3-VL-2B-Q8_0.gguf $VLARGS --jinja --reasoning off && { $PY lfm3test.py vision $PORT; $PY lfm3test.py vision-tool $PORT; rss; stop; } ;;
 d1)
   echo "######## d1-2B: decisions"
-  serve d1 -m $M/d1-2B-Q4_0.gguf --mmproj $M/mmproj-d1-2B-Q8_0.gguf && { $PY lfm3test.py decision $PORT; rss; stop; } ;;
+  SRVENV=$D1ENV serve d1 -m $M/$D1M.gguf --mmproj $M/mmproj-d1-2B-Q8_0.gguf $VLARGS && { $PY lfm3test.py decision $PORT; rss; stop; } ;;
 audio)
   echo "######## LFM3-Audio-2B: speech out (makes the voice commands), speech in"
   serve audio -m $M/LFM3-Audio-2B-Q4_0.gguf --mmproj $M/mmproj-LFM3-Audio-2B-Q8_0.gguf --jinja && {
@@ -82,7 +87,7 @@ vl2)
   for cap in 0 256 128; do
     extra=""; [ $cap -gt 0 ] && extra="--image-max-tokens $cap"
     echo "######## LFM3-VL-2B: images, --reasoning off, image cap ${cap:-none}"
-    serve vl -m $M/LFM3-VL-2B-QAD-Q4_0.gguf --mmproj $M/mmproj-LFM3-VL-2B-Q8_0.gguf --jinja --reasoning off $extra && { $PY lfm3test.py vision $PORT; $PY lfm3test.py vision-tool $PORT; stop; }
+    serve vl -m $M/$VLM.gguf --mmproj $M/mmproj-LFM3-VL-2B-Q8_0.gguf --jinja --reasoning off $extra && { $PY lfm3test.py vision $PORT; $PY lfm3test.py vision-tool $PORT; stop; }
   done ;;
 omni3)
   echo "######## LFM3-Omni-2B: voice+image with image cap 256"

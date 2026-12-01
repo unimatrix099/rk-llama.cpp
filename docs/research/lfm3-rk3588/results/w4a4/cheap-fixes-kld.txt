@@ -1,0 +1,8 @@
+q8src-w4a4                   KLD 0.682614  top 61.324
+q4-clip.8-.85                KLD 0.752002  top 60.147
+q4-clip.75-.85               KLD 0.728625  top 60.637
+q4-clip.8-.8                 KLD 0.645996  top 61.618
+q8src-clip.8-.85             KLD 0.611926  top 61.667
+done
+
+[exited with code 0]
