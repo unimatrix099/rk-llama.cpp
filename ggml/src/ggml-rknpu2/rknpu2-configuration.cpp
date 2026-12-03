@@ -97,6 +97,18 @@ static const std::vector<std::string>& excluded_type_names() {
     return list;
 }
 
+// RKNPU_W8A8_NAMES=<substr>[,<substr>...] - mixed precision: weights whose name contains one of the
+// substrings run on W8A8_STANDARD; all others keep their usual pipeline
+static const std::vector<std::string>& w8a8_name_substrings() {
+    static const std::vector<std::string> list = []() {
+        std::vector<std::string> v;
+        const char* env = std::getenv("RKNPU_W8A8_NAMES");
+        if (env != nullptr) v = split_string(env, ',');
+        return v;
+    }();
+    return list;
+}
+
 const Rknpu2HardwarePipeline* Rknpu2DeviceConfig::resolve_op_support(const struct ggml_tensor* w_tensor) const {
     if (!w_tensor) return nullptr;
 
@@ -148,6 +160,12 @@ const Rknpu2HardwarePipeline* Rknpu2DeviceConfig::resolve_op_support(const struc
     }
     for (const auto& type_name : excluded_type_names()) {
         if (type_name == ggml_type_name(w_tensor->type)) return nullptr;
+    }
+
+    if (w_tensor->name[0] != '\0') {
+        for (const auto& sub : w8a8_name_substrings()) {
+            if (std::strstr(w_tensor->name, sub.c_str()) != nullptr) return find_pipeline("W8A8_STANDARD");
+        }
     }
 
     // The Q8_0 LM head (only it: models stored entirely in Q8_0 have many Q8_0 weights, and the

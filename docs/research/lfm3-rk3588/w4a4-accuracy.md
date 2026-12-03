@@ -232,11 +232,33 @@ Raw: `results/w4a4/kseg-speed-kld.txt`. With the variable unset, KLD is bit-iden
 
 **Conclusion.** Finer activation scales are not a useful trade on this NPU: the hardware only gives one scale per matmul row, and buying more scales with more matmuls costs more speed than switching to 8-bit compute.
 
+## Mixed precision (measured)
+
+`RKNPU_W8A8_NAMES=<substr>,...` runs the weights whose name contains a substring on W8A8_STANDARD; the rest stay on W4A4, here with the GPTQ codes. Board, same build, same session. Checks: with the variable unset, KLD is bit-identical to before (0.704371); naming every weight gives exactly the KLD of `RKNPU_HYBRID=W8A8_STANDARD` (0.160033).
+
+| On W8A8 (rest: W4A4 + GPTQ) | KLD (c512 x 8) | pp512 / tg32 t/s |
+|---|---|---|
+| nothing | 0.440 | 764.3 / 23.99 |
+| ffn_down | **0.322** | 417.7 / 21.32 |
+| ffn_down, shortconv.in_proj | 0.381 | 404.4 / 19.81 |
+| all FFN (gate, up, down) | 0.237 | 347.1 / 16.70 |
+| everything (q4-w8a8, no GPTQ needed) | 0.160 | 331.0 / 15.49 |
+
+Raw: `results/w4a4/mixed-precision.txt`.
+
+**What this shows:**
+- **ffn_down alone costs 45% of prefill.** It is the widest matmul (K = 7680), and on W8A8 it takes about as long as the rest of the model on W4A4. Decode loses only 11%.
+- **All FFN on W8A8 is dominated.** It is barely faster than everything on W8A8 (347 vs 331 t/s prefill) and much less accurate (0.237 vs 0.160).
+- **shortconv.in_proj on W8A8 helps little,** and with ffn_down it measured worse than ffn_down alone. Without GPTQ it helps (ffn_down 0.596, with in_proj 0.523), so the 0.381 is an interaction on this text, not a trend. KLD here is deterministic but sampled over 8 chunks of text, with a standard error of about 0.025.
+- **One useful middle point:** GPTQ + ffn_down on W8A8 has half of GPTQ's KLD gap to 8-bit compute, at 1.26x its prefill and 1.38x its decode.
+
+**Conclusion.** Mixed precision gives a middle configuration, not a better one: the accuracy that matters costs most of the 4-bit speed, because the most sensitive class is also the most expensive one. The choice stays between 4-bit compute + GPTQ (speed) and 8-bit compute on the Q4_0 file (accuracy), with GPTQ + ffn_down on W8A8 between them.
+
 ## Next steps, if worth pursuing
 
 1. ~~**Finer activation scales**~~ - measured, not worth it (see *Finer activation scales*): 512-value segments cost 65% of prefill for a KLD gain smaller than GPTQ's.
 2. ~~**A larger task evaluation**~~ - done (see *Paired task evaluation*): HellaSwag +3.1 (p = 7e-6), WinoGrande unchanged.
-3. **Mixed precision:** keep the most sensitive class (`ffn_down`) on W8A8. Its speed cost is unmeasured.
+3. ~~**Mixed precision**~~ - measured (see *Mixed precision*): ffn_down on W8A8 takes GPTQ's KLD from 0.440 to 0.322 but costs 45% of prefill.
 4. **Training for the format:** QAD for the NPU's scheme (rotation, int4 per row, int4 activations) remains the real fix for the activation share.
 
 **Reproducing the GPTQ set** (on the board, from `~/rk-llama.cpp-lfm3`; the build command is in the header of `gptq-w4.cpp`):

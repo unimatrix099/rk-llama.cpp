@@ -1,0 +1,40 @@
+== gptq
+KLD 0.439638
+       4             pp512 
+       4              tg32 
+== gptq + ffn_down W8A8
+KLD 0.322173
+       4             pp512 
+       4              tg32 
+== gptq + ffn_down,shortconv.in_proj W8A8
+KLD 0.381453
+       4             pp512 
+       4              tg32 
+== gptq + all ffn W8A8
+KLD 0.236598
+       4             pp512 
+       4              tg32 
+== all W8A8 (q4-w8a8)
+       4             pp512 
+       4              tg32 
+mixed-done
+== gptq
+pp512 |       764.25 ± 12.69
+tg32 |         23.99 ± 0.41
+== gptq + ffn_down
+pp512 |        417.65 ± 4.93
+tg32 |         21.32 ± 0.14
+== gptq + ffn_down,in_proj
+pp512 |        404.40 ± 1.64
+tg32 |         19.81 ± 0.20
+== gptq + all ffn
+pp512 |        347.07 ± 2.92
+tg32 |         16.70 ± 0.23
+== all W8A8
+pp512 |        331.02 ± 1.49
+tg32 |         15.49 ± 0.15
+== repeat KLD ffn_down,in_proj (no codes, and gptq)
+KLD 0.523130
+KLD 0.671395
+KLD 0.428983
+mixed-done
