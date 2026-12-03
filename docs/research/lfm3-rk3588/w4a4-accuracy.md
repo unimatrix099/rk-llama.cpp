@@ -13,7 +13,50 @@
 
 **Measured fix.** GPTQ-rounded weights cut KLD from 0.704 to 0.440, closing 48% of the gap to the CPU's 0.159. They are made offline from the Q8_0 weights and loaded through `RKNPU_W4_CODES`, at unchanged NPU speed. On larger paired runs, HellaSwag rises by 3.1 points (41.57 to 44.70 on 3000 tasks, McNemar p = 7e-6) and WinoGrande does not change (54.78 vs 54.62 on all 1267 tasks, p = 0.96); the WinoGrande drop seen on 500 tasks was noise. The 4-bit path stays well short of the CPU (52.8 / 61.6) and of 8-bit compute on the same file (50.75 / 60.4). See *GPTQ end to end*.
 
-All measurements: Orange Pi 5 Ultra, branch `feat/lfm3-npu` at `f5f6b2b`, LFM3-1.7B. The tools are in `docs/backend/rknpu2-w4a4-sim/`.
+**Where this leaves the 4-bit path** (LFM3-1.7B QAD-Q4_0 file, board; speeds from the 2026-12-02 session, clocks not pinned):
+
+| Configuration | Environment | KLD | HellaSwag | pp512 / tg32 t/s |
+|---|---|---|---|---|
+| 4-bit, round to nearest (before this work) | none | 0.704 | 41.57 (3000) | 743 / 23.7 |
+| **4-bit + GPTQ** (speed) | `RKNPU_W4_CODES=<dir>` | 0.440 | 44.70 (3000) | 764 / 24.0 |
+| 4-bit + GPTQ, ffn_down on 8-bit (middle) | `RKNPU_W4_CODES=<dir> RKNPU_W8A8_NAMES=ffn_down` | 0.322 | not measured | 418 / 21.3 |
+| **8-bit compute** (accuracy) | `RKNPU_HYBRID=W8A8_STANDARD` | 0.160 | 50.75 (400) | 331 / 15.5 |
+| CPU, Q4_0 | (upstream build) | 0.159 | 52.8 (400) | 103 / 21.0 |
+
+Tried and rejected: finer activation scales (`RKNPU_W4A4_KSEG`), see *Finer activation scales*.
+
+All measurements: Orange Pi 5 Ultra, LFM3-1.7B; sections 1-4 on `feat/lfm3-npu` at `f5f6b2b`, later sections on the commits they name. The tools are in `docs/backend/rknpu2-w4a4-sim/`.
+
+## Reading the KLD numbers
+
+Every table here uses KLD, measured by `llama-perplexity --kl-divergence`:
+
+- **What it is.** At each token position, both models give a probability distribution over the next token. KLD is the Kullback-Leibler divergence of the tested model's distribution from the reference's, `sum_t P_ref(t) * ln(P_ref(t) / P_test(t))`, averaged over all positions. The unit is nats.
+- **The reference** is the CPU running the Q8_0 file (`ref-q8-cpu-8ch.bin`). Q8_0 is close to the original weights, so the reference stands in for the full-precision model.
+- **The text** is wikitext-2 test, 8 chunks of 512 tokens (`c512 x 8`). In each chunk only the second half is scored, so every position has at least 256 tokens of context: about 2040 positions in all.
+- **0 means identical** predictions. It grows when the tested model puts less probability on the tokens the reference thinks likely. KLD is not an accuracy: it measures how far the model drifted from the reference, whether or not the reference was right.
+- **A feel for the size.** `exp(KLD)` is, roughly, how many times less probability the tested model gives, on average (geometric mean), to what the reference predicts: 0.16 is a factor of 1.17, 0.44 of 1.55, 0.704 of 2.02.
+- **Same top token** is the plain-language companion: the share of positions where both models pick the same most likely token. On this text, KLD 0.03 goes with 92% agreement, 0.16 with 81%, 0.70 with 61%.
+
+**Anchors on this scale (LFM3-1.7B, c512 x 8 unless noted):**
+
+| KLD | What has that much drift |
+|---|---|
+| 0.000 | the reference itself |
+| 0.031 | the Q8_0 file run on the NPU's 8-bit path (c512 x 4; guard test) |
+| 0.159 | the QAD-Q4_0 file on the CPU: the cost of the 4-bit file itself |
+| 0.160 | the QAD-Q4_0 file on the NPU's 8-bit path: no loss beyond the file |
+| 0.322 | 4-bit + GPTQ, ffn_down on 8-bit |
+| 0.440 | 4-bit + GPTQ |
+| 0.704 | 4-bit, round to nearest |
+
+So the numbers above 0.16 are the NPU's 4-bit compute adding to what the 4-bit file already costs: 0.54 nats before this work, 0.28 with GPTQ, 0.16 with ffn_down also on 8-bit.
+
+**How precise it is:**
+- **The same configuration reproduces exactly** (0.704371 to six decimals across builds and days), so differences are never run-to-run noise.
+- **The text is a sample.** The standard error that llama-perplexity prints for these runs is about 0.02-0.03. A difference under about 0.05 could reverse on other text; the same text for every configuration makes comparisons tighter than that, but not exact.
+- **Chunk counts differ between documents.** `npu.md` and the engineering record use c512 x 4 (CPU Q4_0: 0.125); this document uses c512 x 8 (CPU Q4_0: 0.159). Compare numbers only within one protocol.
+- **One bias.** The GPTQ codes are made from the Q8_0 weights, and the reference is the Q8_0 model, so part of GPTQ's KLD gain is moving toward the reference model (see *GPTQ end to end*). The paired HellaSwag result does not have this bias.
 
 ## How the 4-bit path works
 
@@ -214,7 +257,7 @@ Raw: `results/w4a4/tasks-paired.txt`.
 
 ## Finer activation scales (measured: not worth it)
 
-`RKNPU_W4A4_KSEG=<n>` splits every W4A4 matmul into K-segments of n values. Each segment is its own NPU matmul, so activations and weights get one scale per n values along K; the int16 outputs are dequantized and summed on the CPU. Board, same build, round-to-nearest weights (no GPTQ codes: they are made for one segment per row and are rejected with a "K segment mismatch" warning).
+`RKNPU_W4A4_KSEG=<n>` splits every W4A4 matmul into K-segments of n values. Each segment is its own NPU matmul, so activations and weights get one scale per n values along K; the int16 outputs are dequantized and summed on the CPU. Board, 2026-12-02 (after a power outage the clocks were back on the default ondemand governors: absolute speeds are about 4% under the pinned-clock numbers elsewhere, comparisons within the table hold), same build, round-to-nearest weights (no GPTQ codes: they are made for one segment per row and are rejected with a "K segment mismatch" warning).
 
 | `RKNPU_W4A4_KSEG` | KLD (c512 x 8) | pp512 / tg32 t/s |
 |---|---|---|
@@ -234,7 +277,7 @@ Raw: `results/w4a4/kseg-speed-kld.txt`. With the variable unset, KLD is bit-iden
 
 ## Mixed precision (measured)
 
-`RKNPU_W8A8_NAMES=<substr>,...` runs the weights whose name contains a substring on W8A8_STANDARD; the rest stay on W4A4, here with the GPTQ codes. Board, same build, same session. Checks: with the variable unset, KLD is bit-identical to before (0.704371); naming every weight gives exactly the KLD of `RKNPU_HYBRID=W8A8_STANDARD` (0.160033).
+`RKNPU_W8A8_NAMES=<substr>,...` runs the weights whose name contains a substring on W8A8_STANDARD; the rest stay on W4A4, here with the GPTQ codes. Board, 2026-12-02 (after a power outage the clocks were back on the default ondemand governors: absolute speeds are about 4% under the pinned-clock numbers elsewhere, comparisons within the table hold), same build, same session. Checks: with the variable unset, KLD is bit-identical to before (0.704371); naming every weight gives exactly the KLD of `RKNPU_HYBRID=W8A8_STANDARD` (0.160033).
 
 | On W8A8 (rest: W4A4 + GPTQ) | KLD (c512 x 8) | pp512 / tg32 t/s |
 |---|---|---|

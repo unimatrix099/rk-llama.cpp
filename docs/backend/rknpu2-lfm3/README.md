@@ -1,6 +1,6 @@
 # LFM3 on the RKNPU2 backend: what was done, tests and benchmarks
 
-The engineering record of branch `feat/lfm3-npu` (2026-11-30 to 2026-12-01): how the branch was built, every change it makes and why, the tests that guard it, and how to re-run the benchmarks.
+The engineering record of branch `feat/lfm3-npu` (2026-11-30 to 2026-12-03): how the branch was built, every change it makes and why, the tests that guard it, and how to re-run the benchmarks.
 
 The results themselves are in [`docs/research/lfm3-rk3588/npu.md`](../../research/lfm3-rk3588/npu.md), with raw files in `docs/research/lfm3-rk3588/results/npu/`. The CPU comparison these numbers are measured against is [`docs/research/lfm3-rk3588/README.md`](../../research/lfm3-rk3588/README.md). The plan the work followed is [`docs/superpowers/plans/2026-11-30-lfm3-npu.md`](../../superpowers/plans/2026-11-30-lfm3-npu.md).
 
@@ -32,7 +32,9 @@ Gemma-4 E4B, the production model, did not regress. The branch is faster than pr
 
 ## Hardware and conventions
 
-- Orange Pi 5 Ultra (RK3588, 16 GB), `pi@192.168.0.178`, clocks pinned.
+- Orange Pi 5 Ultra (RK3588, 16 GB), clocks pinned.
+  - The board's address comes from DHCP: `pi@192.168.0.178` until 2026-12-02, `pi@192.168.0.179` after a power outage. `guard-lfm3.sh` takes it from `RKNPU_BOARD`.
+  - A reboot puts the CPU, NPU and memory clocks back on their ondemand governors. Re-pin them before benchmarking; the 2026-12-02 measurements were taken unpinned (about 4% slower prefill).
 - Every run uses the A76 cores and 4 threads: `taskset -c 4-7 ... -t 4`, after `ulimit -n 65536`.
 - One NPU process at a time.
 - Board checkouts:
@@ -181,6 +183,44 @@ Its output is `results/npu/results-npu.txt`. It takes `BIN`, `TEXTM`, `VLM`, `RU
 - **Decode attention:** the NPU's KV-mirror decode path exists only for head dim 512 (Gemma).
 - **Prefill attention past 32 768 KV positions.**
 - **The vision tower,** unless `-mmdev RKNPU` is given.
+
+## 4-bit accuracy work (2026-12-01 to 2026-12-03)
+
+The question: the NPU's 4-bit path (W4A4) is 2.2x faster at prefill than its 8-bit path but loses 11.5 HellaSwag points. Is that a mathematical limit or an implementation problem? The full study, with every table, is [`docs/research/lfm3-rk3588/w4a4-accuracy.md`](../../research/lfm3-rk3588/w4a4-accuracy.md); it opens with a section on how to read the KLD numbers.
+
+**Answer:** about half each.
+- **The activations** (int4, one scale per token) sit at the mathematical limit of a 16-level quantizer.
+- **The weights** were re-rounded by the backend, which threw away the QAD training. GPTQ rounding, made offline, fixes much of that.
+
+**What was added:**
+
+| Piece | What it does |
+|---|---|
+| `RKNPU_W4_CODES=<dir>` | W4A4 weights take precomputed int4 codes and scales from `<dir>/<name>.w4`. Each file is checked against the tensor's shape, rotation, sign seed, K-segment size and an exact hash of the weights; a mismatch is ignored with a warning. |
+| `ggml/src/ggml-rknpu2/rknpu2-w4-codes.h` | The `.w4` file format, shared by the backend and the tool. |
+| `docs/backend/rknpu2-w4a4-sim/gptq-w4.cpp` | Writes a code set: `--rtn` (bit-identical to the backend's own rounding) or `--gptq` (calibrated on wikitext-2 train, about 29 minutes and 0.7 GB per model on the board). |
+| `RKNPU_W8A8_NAMES=<substr>,...` | Mixed precision: the named weights run on W8A8_STANDARD, the rest keep their pipeline. |
+| `RKNPU_W4A4_KSEG=<n>` | Research: one W4A4 scale per n values along K. Measured and rejected. |
+| `docs/backend/rknpu2-w4a4-sim/` | The simulator, activation dumper, `test-gptq.cpp` (unit tests), `codes-check.sh` (KLD check of a code set), `paired-tasks.py` (paired McNemar comparison of two task logs). |
+
+All three switches are off by default, and with them off the KLD is bit-identical to before (0.704371).
+
+**Results** (LFM3-1.7B QAD-Q4_0; KLD against CPU Q8_0 logits, c512 x 8):
+
+| Configuration | KLD | HellaSwag | pp512 / tg32 t/s |
+|---|---|---|---|
+| 4-bit, round to nearest | 0.704 | 41.57 (3000 tasks) | 743 / 23.7 |
+| 4-bit + GPTQ | 0.440 | 44.70 (3000 tasks) | 764 / 24.0 |
+| 4-bit + GPTQ, ffn_down on 8-bit | 0.322 | not measured | 418 / 21.3 |
+| 8-bit compute on the same file | 0.160 | 50.75 (400 tasks) | 331 / 15.5 |
+
+- GPTQ's HellaSwag gain is significant (paired, McNemar p = 7e-6). WinoGrande does not change (54.78 vs 54.62 on all 1267 tasks, p = 0.96).
+- Finer activation scales cost more prefill than switching to 8-bit compute (512-value scales: 257 t/s for KLD 0.623).
+- The remaining loss is the activations. The real fix would be training the model for the NPU's 4-bit format, which was not attempted.
+
+**Tests:** `test-gptq` 6/6. The backend reproduces today's results exactly with RTN codes for LFM3 (KLD 0.704371) and Gemma-4 E4B (0.604695, 342 tensors). LFM3-1.7B's codes are rejected for LFM3-VL by the weights hash (142 rejections, PPL unchanged at 69.549). `guard-lfm3.sh` passes.
+
+**Reproducing:** the commands are at the end of the study, under *Reproducing the GPTQ set*.
 
 ## Known limits and open items
 
