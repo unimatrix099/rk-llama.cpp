@@ -204,6 +204,11 @@ Rknpu2ConfigManager::Rknpu2ConfigManager() {
             ? RKNN_MM_LAYOUT_NORM
             : RKNN_MM_LAYOUT_NATIVE;
 
+    // RKNPU_W4A4_KSEG=<n> (research): split W4A4_HADAMARD matmuls into K-segments of n, so that
+    // activations and weights get one scale per n values along K (0 = hardware limit only)
+    const char* env_w4a4_kseg = std::getenv("RKNPU_W4A4_KSEG");
+    const int w4a4_kseg = env_w4a4_kseg != nullptr ? std::max(0, std::atoi(env_w4a4_kseg)) : 0;
+
     // --- Define RK3588 Configuration ---
     Rknpu2DeviceConfig rk3588_config;
     rk3588_config.device_name = "RK3588";
@@ -278,7 +283,7 @@ Rknpu2ConfigManager::Rknpu2ConfigManager() {
             /* .mm_type       = */ RKNN_INT4_MM_INT4_TO_INT16,
             /* .k_align       = */ 32,
             /* .n_align       = */ 64,
-            /* .effective_k   = */ 0,
+            /* .effective_k   = */ w4a4_kseg,
             /* .use_hadamard  = */ true,
             /* .ac_layout     = */ w4a4_ac_layout
         }

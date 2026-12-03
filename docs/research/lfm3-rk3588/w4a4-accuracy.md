@@ -11,7 +11,7 @@
   - a single bad layer: the damage is spread across every weight class;
   - clip retuning: helps by up to 13% and is noisy.
 
-**Measured fix.** GPTQ-rounded weights cut KLD from 0.704 to 0.440, closing 48% of the gap to the CPU's 0.159. They are made offline from the Q8_0 weights and loaded through `RKNPU_W4_CODES`, at unchanged NPU speed. HellaSwag rises from 40.75 to 44.25; WinoGrande falls from 55.4 to 52.0, which 500 tasks cannot separate from noise. The 4-bit path stays well short of the CPU (52.8 / 61.6) and of 8-bit compute on the same file (50.75 / 60.4). See *GPTQ end to end*.
+**Measured fix.** GPTQ-rounded weights cut KLD from 0.704 to 0.440, closing 48% of the gap to the CPU's 0.159. They are made offline from the Q8_0 weights and loaded through `RKNPU_W4_CODES`, at unchanged NPU speed. On larger paired runs, HellaSwag rises by 3.1 points (41.57 to 44.70 on 3000 tasks, McNemar p = 7e-6) and WinoGrande does not change (54.78 vs 54.62 on all 1267 tasks, p = 0.96); the WinoGrande drop seen on 500 tasks was noise. The 4-bit path stays well short of the CPU (52.8 / 61.6) and of 8-bit compute on the same file (50.75 / 60.4). See *GPTQ end to end*.
 
 All measurements: Orange Pi 5 Ultra, branch `feat/lfm3-npu` at `f5f6b2b`, LFM3-1.7B. The tools are in `docs/backend/rknpu2-w4a4-sim/`.
 
@@ -190,18 +190,52 @@ The q4-w8a8 and CPU task scores are from the quantization matrix (`npu.md`), on 
 - **Speed is unchanged.** The NPU work is identical; only the weight codes differ.
 - **KLD falls from 0.704 to 0.440**, 48% of the gap to the CPU.
 - **Caveat on that KLD.** The reference is the CPU's Q8_0 logits, and these codes are made from the Q8_0 weights. For the 142 matmuls the QAD-Q4_0 weights are not used at all, only their file for everything else. Part of the gain is therefore moving toward the reference model: rounding from Q8_0 alone already gives 0.626.
-- **HellaSwag +3.5, WinoGrande −3.4.** Each score's own standard error is about 2.5 (HellaSwag) and 2.2 (WinoGrande). A difference between two runs has a larger one, so neither change is significant at these sizes.
-- **Task scores move less than KLD does.** WinoGrande came out at 52.0 with both GPTQ sets, which is worth watching, but a paired per-item comparison would be needed to call it.
+- **HellaSwag +3.5, WinoGrande −3.4 at these sizes.** Neither is significant on 400 / 500 tasks. The paired runs below settle both.
 - **The cost:** a 29-minute offline calibration per model, and 0.7 GB of codes on disk per set.
 
 **Conclusion.** The weights' share of the loss was largely an implementation artefact, and GPTQ fixes much of it at no runtime cost. What remains is the 4-bit activations, the mathematical limit from section 2. The 4-bit path stays a speed option, and 8-bit compute on the Q4_0 file remains the configuration for accuracy:
 - **4-bit compute + GPTQ:** 2.2× the prefill and 1.5× the decode of 8-bit compute;
 - **8-bit compute on the Q4_0 file:** 50.75 / 60.4, near the CPU.
 
+### Paired task evaluation
+
+Board, 2026-12-02, same build and codes as above. Each task is scored by both runs, and the McNemar test counts only the tasks the two runs disagree on (`paired-tasks.py`). HellaSwag uses a fixed 3000-task subset (llama.cpp's seeded selection, identical for both runs): the full 10042 tasks would take 4.5 hours per run.
+
+| Task | Without GPTQ | GPTQ | Only without right | Only GPTQ right | McNemar p |
+|---|---|---|---|---|---|
+| HellaSwag, 3000 tasks | 41.57 | **44.70** | 170 | 264 | 7e-6 |
+| WinoGrande, all 1267 | 54.78 | 54.62 | 248 | 246 | 0.96 |
+
+Raw: `results/w4a4/tasks-paired.txt`.
+
+- **HellaSwag gains 3.1 points, and the gain is real.** GPTQ wins 264 of the 434 tasks where the runs disagree.
+- **WinoGrande does not change.** The 500-task drop (55.4 to 52.0) was noise; on the full set the disagreements split evenly.
+- **The 4-bit path is still far from the CPU** (52.8 / 61.6) and from 8-bit compute on the same file (50.75 / 60.4).
+
+## Finer activation scales (measured: not worth it)
+
+`RKNPU_W4A4_KSEG=<n>` splits every W4A4 matmul into K-segments of n values. Each segment is its own NPU matmul, so activations and weights get one scale per n values along K; the int16 outputs are dequantized and summed on the CPU. Board, same build, round-to-nearest weights (no GPTQ codes: they are made for one segment per row and are rejected with a "K segment mismatch" warning).
+
+| `RKNPU_W4A4_KSEG` | KLD (c512 x 8) | pp512 / tg32 t/s |
+|---|---|---|
+| unset (today) | 0.704 | 743.0 / 23.71 |
+| 2048 | 0.686 | 659.8 / 22.02 |
+| 1024 | 0.743 | 406.8 / 17.93 |
+| 512 | 0.623 | 256.9 / 12.89 |
+
+Raw: `results/w4a4/kseg-speed-kld.txt`. With the variable unset, KLD is bit-identical to before (0.704371).
+
+**What this shows:**
+- **The speed cost is large.** Prefill falls to 55% at 1024 and 35% at 512. Each extra segment is another NPU dispatch plus another int16 output to dequantize, and segmented matmuls lose the fused FFN and deferred paths.
+- **The accuracy gain is small and not monotonic.** At 512 KLD falls by 0.08, less than GPTQ gives at no cost (0.26). At 1024 it is worse than today; the standard error of these KLDs is about 0.025, so 2048 and 1024 are within noise of today. The clip factors (0.9 / 0.93) were tuned for full rows and are not re-tuned here.
+- **512 is dominated.** At 257 t/s it is slower than 8-bit compute on the same file (346 t/s), which has KLD 0.126.
+
+**Conclusion.** Finer activation scales are not a useful trade on this NPU: the hardware only gives one scale per matmul row, and buying more scales with more matmuls costs more speed than switching to 8-bit compute.
+
 ## Next steps, if worth pursuing
 
-1. **Finer activation scales:** a scale per 512 values along K. Simulated: 15.3% → 13.7% on top of today's weights. This attacks the part GPTQ cannot reach, at the cost of 4× the int16 output to dequantize on 2048-wide matmuls, and dequantization is already about 31% of prefill time. Measure the speed cost first.
-2. **A larger task evaluation** (full HellaSwag, paired per item) to tell whether the WinoGrande drop is real.
+1. ~~**Finer activation scales**~~ - measured, not worth it (see *Finer activation scales*): 512-value segments cost 65% of prefill for a KLD gain smaller than GPTQ's.
+2. ~~**A larger task evaluation**~~ - done (see *Paired task evaluation*): HellaSwag +3.1 (p = 7e-6), WinoGrande unchanged.
 3. **Mixed precision:** keep the most sensitive class (`ffn_down`) on W8A8. Its speed cost is unmeasured.
 4. **Training for the format:** QAD for the NPU's scheme (rotation, int4 per row, int4 activations) remains the real fix for the activation share.
 

@@ -1,0 +1,11 @@
+# board 2026-12-02, LFM3-1.7B QAD-Q4_0 on W4A4; none = round to nearest, gptq-q8 = RKNPU_W4_CODES=~/w4codes/gptq-q8
+== winogrande: A = none, B = gptq-q8
+none: 3.15.227.109 I Final Winogrande score(1267 tasks): 54.7751 +/- 1.3988
+gptq-q8: 3.26.834.119 I Final Winogrande score(1267 tasks): 54.6172 +/- 1.3992
+items 1267: A 54.78%  B 54.62%  B-A -0.16 points
+only A right 248, only B right 246, McNemar exact p = 0.96
+== hellaswag: A = none, B = gptq-q8
+none: 3000	41.56666667%	[39.8150%, 43.3399%]
+gptq-q8: 3000	44.70000000%	[42.9288%, 46.4848%]
+items 3000: A 41.57%  B 44.70%  B-A +3.13 points
+only A right 170, only B right 264, McNemar exact p = 7.4e-06
