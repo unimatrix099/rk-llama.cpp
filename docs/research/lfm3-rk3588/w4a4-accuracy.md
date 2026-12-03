@@ -302,7 +302,7 @@ Raw: `results/w4a4/mixed-precision.txt`.
 1. ~~**Finer activation scales**~~ - measured, not worth it (see *Finer activation scales*): 512-value segments cost 65% of prefill for a KLD gain smaller than GPTQ's.
 2. ~~**A larger task evaluation**~~ - done (see *Paired task evaluation*): HellaSwag +3.1 (p = 7e-6), WinoGrande unchanged.
 3. ~~**Mixed precision**~~ - measured (see *Mixed precision*): ffn_down on W8A8 takes GPTQ's KLD from 0.440 to 0.322 but costs 45% of prefill.
-4. **Training for the format:** QAD for the NPU's scheme (rotation, int4 per row, int4 activations) remains the real fix for the activation share.
+4. **Training for the format:** QAD for the NPU's scheme (rotation, int4 per row, int4 activations) remains the real fix for the activation share. Options, Unsloth QAT and a plan: [`qat-options.md`](qat-options.md).
 
 **Reproducing the GPTQ set** (on the board, from `~/rk-llama.cpp-lfm3`; the build command is in the header of `gptq-w4.cpp`):
 
