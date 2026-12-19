@@ -4445,6 +4445,11 @@ struct mtmd_model_loader {
             ggml_backend_buffer_set_usage(model.buf.get(), GGML_BACKEND_BUFFER_USAGE_WEIGHTS);
             // read the weight from file
             if (!no_alloc) {
+                // An accelerator buffer can be host-visible (RKNPU dual residency) and still build its
+                // device copy of a weight in set_tensor; reading into the host bytes would skip that.
+                ggml_backend_dev_t buft_dev = ggml_backend_buft_get_device(buft);
+                const bool read_in_place = ggml_backend_buft_is_host(buft) &&
+                    !(buft_dev && ggml_backend_dev_type(buft_dev) == GGML_BACKEND_DEVICE_TYPE_ACCEL);
                 size_t data_loaded = 0;
                 for (auto & t : tensors_to_load) {
                     ggml_tensor * cur = ggml_get_tensor(model.ctx_data.get(), t->name);
@@ -4457,7 +4462,7 @@ struct mtmd_model_loader {
                         throw std::runtime_error(mtmd_format("%s: failed to seek for tensor %s\n", __func__, t->name));
                     }
                     size_t num_bytes = ggml_nbytes(cur);
-                    if (ggml_backend_buft_is_host(buft)) {
+                    if (read_in_place) {
                         // for the CPU and Metal backend, we can read directly into the tensor
                         fin.read(reinterpret_cast<char *>(cur->data), num_bytes);
                     } else {

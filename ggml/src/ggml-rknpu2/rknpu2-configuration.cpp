@@ -97,6 +97,18 @@ static const std::vector<std::string>& excluded_type_names() {
     return list;
 }
 
+// RKNPU_W8A8_NAMES=<substr>[,<substr>...] - mixed precision: weights whose name contains one of the
+// substrings run on W8A8_STANDARD; all others keep their usual pipeline
+static const std::vector<std::string>& w8a8_name_substrings() {
+    static const std::vector<std::string> list = []() {
+        std::vector<std::string> v;
+        const char* env = std::getenv("RKNPU_W8A8_NAMES");
+        if (env != nullptr) v = split_string(env, ',');
+        return v;
+    }();
+    return list;
+}
+
 const Rknpu2HardwarePipeline* Rknpu2DeviceConfig::resolve_op_support(const struct ggml_tensor* w_tensor) const {
     if (!w_tensor) return nullptr;
 
@@ -150,6 +162,19 @@ const Rknpu2HardwarePipeline* Rknpu2DeviceConfig::resolve_op_support(const struc
         if (type_name == ggml_type_name(w_tensor->type)) return nullptr;
     }
 
+    if (w_tensor->name[0] != '\0') {
+        for (const auto& sub : w8a8_name_substrings()) {
+            if (std::strstr(w_tensor->name, sub.c_str()) != nullptr) return find_pipeline("W8A8_STANDARD");
+        }
+    }
+
+    // The Q8_0 LM head (only it: models stored entirely in Q8_0 have many Q8_0 weights, and the
+    // re-scoring keeps one host copy, so it must be the vocabulary projection)
+    if (lmhead_w4 && !use_custom_pattern && w_tensor->type == GGML_TYPE_Q8_0 &&
+        (name == "output.weight" || name == "token_embd.weight")) {
+        return find_pipeline("W4A4_HADAMARD");
+    }
+
     // Selecting the pipeline cyclically based on the defined pattern
     int seq_id = tensor_sequence_map[name];
     size_t pattern_idx = seq_id % pattern.size();
@@ -196,6 +221,11 @@ Rknpu2ConfigManager::Rknpu2ConfigManager() {
         (env_ac_native != nullptr && std::atoi(env_ac_native) == 0)
             ? RKNN_MM_LAYOUT_NORM
             : RKNN_MM_LAYOUT_NATIVE;
+
+    // RKNPU_W4A4_KSEG=<n> (research): split W4A4_HADAMARD matmuls into K-segments of n, so that
+    // activations and weights get one scale per n values along K (0 = hardware limit only)
+    const char* env_w4a4_kseg = std::getenv("RKNPU_W4A4_KSEG");
+    const int w4a4_kseg = env_w4a4_kseg != nullptr ? std::max(0, std::atoi(env_w4a4_kseg)) : 0;
 
     // --- Define RK3588 Configuration ---
     Rknpu2DeviceConfig rk3588_config;
@@ -271,7 +301,7 @@ Rknpu2ConfigManager::Rknpu2ConfigManager() {
             /* .mm_type       = */ RKNN_INT4_MM_INT4_TO_INT16,
             /* .k_align       = */ 32,
             /* .n_align       = */ 64,
-            /* .effective_k   = */ 0,
+            /* .effective_k   = */ w4a4_kseg,
             /* .use_hadamard  = */ true,
             /* .ac_layout     = */ w4a4_ac_layout
         }
@@ -283,13 +313,14 @@ Rknpu2ConfigManager::Rknpu2ConfigManager() {
 
     // Defining default quantization sequences for each supported ggml_type
     rk3588_config.default_patterns[(int)GGML_TYPE_F16]  = {"W16A16_STANDARD"};
-    // RKNPU_LMHEAD_W4 (default 1): Q8_0 weights (in the Gemma-4 GGUFs only the tied LM head) on W4A4; the
-    // backend then re-scores the near-top logits exactly from the Q8_0 bytes (decode research #1r)
+    // RKNPU_LMHEAD_W4 (default 1): a Q8_0 LM head on W4A4 (see resolve_op_support); the backend then
+    // re-scores the near-top logits exactly from the Q8_0 bytes (decode research #1r)
     static const bool lmhead_w4 = []() {
         const char* e = std::getenv("RKNPU_LMHEAD_W4");
         return e == nullptr || std::atoi(e) != 0;
     }();
-    rk3588_config.default_patterns[(int)GGML_TYPE_Q8_0] = lmhead_w4 ? std::vector<std::string>{"W4A4_HADAMARD"} : std::vector<std::string>{"W8A8_STANDARD"};
+    rk3588_config.lmhead_w4 = lmhead_w4;
+    rk3588_config.default_patterns[(int)GGML_TYPE_Q8_0] = {"W8A8_STANDARD"};
     // BF16 weights (Gemma-4's per_layer_model_proj, 2560x10752) otherwise
     // run on the CPU, where ggml has no SIMD bf16 GEMM: at pp512 that one
     // tensor was a third of all CPU samples. int8 per-channel is the

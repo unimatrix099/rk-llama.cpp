@@ -1,0 +1,26 @@
+== kseg unset
+| lfm3 1.7B Q4_0                 | 993.13 MiB |     1.73 B | RKNPU      |  -1 |       4 |           pp512 |        743.00 ± 4.04 |
+| lfm3 1.7B Q4_0                 | 993.13 MiB |     1.73 B | RKNPU      |  -1 |       4 |            tg32 |         23.71 ± 0.39 |
+== kseg 2048
+| lfm3 1.7B Q4_0                 | 993.13 MiB |     1.73 B | RKNPU      |  -1 |       4 |           pp512 |        659.79 ± 7.20 |
+| lfm3 1.7B Q4_0                 | 993.13 MiB |     1.73 B | RKNPU      |  -1 |       4 |            tg32 |         22.02 ± 0.15 |
+== kseg 1024
+| lfm3 1.7B Q4_0                 | 993.13 MiB |     1.73 B | RKNPU      |  -1 |       4 |           pp512 |        406.76 ± 0.45 |
+| lfm3 1.7B Q4_0                 | 993.13 MiB |     1.73 B | RKNPU      |  -1 |       4 |            tg32 |         17.93 ± 0.10 |
+== kseg 512
+| lfm3 1.7B Q4_0                 | 993.13 MiB |     1.73 B | RKNPU      |  -1 |       4 |           pp512 |        256.91 ± 1.66 |
+| lfm3 1.7B Q4_0                 | 993.13 MiB |     1.73 B | RKNPU      |  -1 |       4 |            tg32 |         12.89 ± 0.04 |
+bench-done
+== kseg unset
+KLD 0.704371
+rc=0
+== kseg 2048
+KLD 0.685584
+rc=0
+== kseg 1024
+KLD 0.743193
+rc=0
+== kseg 512
+KLD 0.623401
+rc=0
+kld-done

@@ -27,9 +27,28 @@ for it in items:
                 "expected": it["answers"]})
     print(f"[{LABEL}] {'OK  ' if ok else 'MISS'} {it['kind']:5s} {res[-1]['file']:16s} {wall:6.2f}s  -> {txt[:80]!r}  (want {it['answers'][0]!r})", flush=True)
 
+# text-only tool call after the images: a server that just ran images (NPU attention contexts, KV state)
+# must still answer plain text right (lfm3test COMMANDS[0])
+TOOL = [{"type": "function", "function": {"name": "set_light", "description": "Turn a light on or off, optionally with a brightness",
+         "parameters": {"type": "object", "properties": {"room": {"type": "string"}, "state": {"type": "string", "enum": ["on", "off"]},
+                        "brightness": {"type": "integer"}}, "required": ["room", "state"]}}}]
+body = {"messages": [{"role": "system", "content": "You are a home assistant running on a small device. Use the tools when the user asks for an action. Answer briefly."},
+                     {"role": "user", "content": "Turn on the kitchen lights."}], "tools": TOOL, "temperature": 0, "max_tokens": 200, "cache_prompt": False}
+t0 = time.time()
+try:
+    r = json.load(urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{PORT}/v1/chat/completions",
+                                         json.dumps(body).encode(), {"Content-Type": "application/json"}), timeout=900))
+    calls = r["choices"][0]["message"].get("tool_calls") or []
+    ans = f"{calls[0]['function']['name']}({calls[0]['function']['arguments']})" if calls else (r["choices"][0]["message"].get("content") or "")
+except Exception as e:
+    calls, ans = [], f"ERROR {e}"
+ok = bool(calls) and calls[0]["function"]["name"] == "set_light" and "kitchen" in ans.lower() and '"on"' in ans.replace(" ", "")
+res.append({"label": LABEL, "kind": "text-after-image", "file": "-", "ok": ok, "wall_s": round(time.time() - t0, 2), "answer": ans[:200], "expected": ["set_light kitchen on"]})
+print(f"[{LABEL}] {'OK  ' if ok else 'MISS'} text-after-image  -> {ans[:80]!r}", flush=True)
+
 kinds = sorted({r["kind"] for r in res})
 summ = {k: f"{sum(r['ok'] for r in res if r['kind'] == k)}/{sum(1 for r in res if r['kind'] == k)}" for k in kinds}
 tot = sum(r["ok"] for r in res)
-walls = sorted(r["wall_s"] for r in res)
+walls = sorted(r["wall_s"] for r in res if r["kind"] != "text-after-image")
 print(f"[{LABEL}] SCORE {tot}/{len(res)} {summ} | median {walls[len(walls)//2]:.2f}s per image, mean {sum(walls)/len(walls):.2f}s", flush=True)
 json.dump(res, open(OUT, "w"), indent=1)

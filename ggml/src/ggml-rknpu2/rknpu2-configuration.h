@@ -97,6 +97,9 @@ struct Rknpu2DeviceConfig {
 
     // Custom global pattern
     bool use_custom_pattern = false;
+    // RKNPU_LMHEAD_W4: a Q8_0 LM head (output.weight, or token_embd.weight when tied) runs on W4A4 with
+    // exact re-scoring; every other Q8_0 weight keeps the Q8_0 default pattern (W8A8)
+    bool lmhead_w4 = false;
     std::vector<std::string> custom_hybrid_pattern;
 
     // Tensor-Quantization mapping

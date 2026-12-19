@@ -1,0 +1,24 @@
+ppl-lfm-npu-c2048.txt: Final estimate: PPL = 15.6300 +/- 0.52342
+ppl-lfm-npu-c512.txt: Final estimate: PPL = 20.7571 +/- 0.73460
+ppl-lfm-npu-c8192.txt: Final estimate: PPL = 17.1649 +/- 0.57970
+ppl-vl-npu-c512.txt: Final estimate: PPL = 92.8309 +/- 4.03412
+kld-lfm-npu.txt:
+Mean PPL(Q)                   :  14.890374 ±   1.433548
+Mean PPL(base)                :  14.626627 ±   1.406205
+Mean PPL(Q)/PPL(base)         :   1.018032 ±   0.009488
+Mean PPL(Q)-PPL(base)         :   0.263746 ±   0.140215
+Mean    KLD:   0.030847 ±   0.001548
+Same top p: 91.863 ± 0.856 %
+# tasks re-run with NPU attention on unified caches (808946a, board at 2e74a29)
+task-lfm-npu-arc-c.txt: 2.10.314.593 I Final result: 26.0870 +/- 2.5437
+task-lfm-npu-arc-e.txt: 3.22.568.158 I Final result: 38.6000 +/- 2.1794
+task-lfm-npu-hellaswag.txt: 400	53.50000000%	[48.6020%, 58.3314%]
+task-lfm-npu-mmlu.txt: 6.07.042.203 I Final result: 32.2000 +/- 2.0917
+task-lfm-npu-truthfulqa.txt: 6.00.122.840 I Final result: 24.8000 +/- 1.9332
+task-lfm-npu-winogrande.txt: 1.48.242.338 I Final Winogrande score(500 tasks): 58.2000 +/- 2.2080
+task-vl-npu-arc-c.txt: 2.10.851.274 I Final result: 27.4247 +/- 2.5844
+task-vl-npu-arc-e.txt: 3.21.216.146 I Final result: 35.6000 +/- 2.1435
+task-vl-npu-hellaswag.txt: 400	36.25000000%	[31.6904%, 41.0711%]
+task-vl-npu-mmlu.txt: 6.06.971.315 I Final result: 29.4000 +/- 2.0395
+task-vl-npu-truthfulqa.txt: 5.58.744.907 I Final result: 25.0000 +/- 1.9384
+task-vl-npu-winogrande.txt: 1.48.295.119 I Final Winogrande score(500 tasks): 51.4000 +/- 2.2374

@@ -1,0 +1,21 @@
+w4a4-all                     KLD 0.704371  top 60.980
+cpu-all                      KLD 0.159153  top 80.882
+w8a8-all                     KLD 0.160033  top 81.078
+excl-attn_q                  KLD 0.706200  top 60.147
+excl-attn_k                  KLD 0.724762  top 61.324
+excl-attn_v                  KLD 0.717872  top 60.882
+excl-attn_output             KLD 0.701076  top 61.324
+excl-shortconv.in_proj       KLD 0.644222  top 60.833
+excl-shortconv.out_proj      KLD 0.695046  top 61.618
+excl-ffn_gate                KLD 0.600624  top 63.676
+excl-ffn_up                  KLD 0.599148  top 63.824
+excl-ffn_down                KLD 0.588362  top 63.529
+excl-token_embd              KLD 0.704441  top 60.637
+only-attn_q+attn_k+attn_v    KLD 0.189138  top 79.559
+only-attn_output             KLD 0.214366  top 79.265
+only-shortconv.in_proj       KLD 0.272030  top 77.794
+only-shortconv.out_proj      KLD 0.210578  top 77.892
+only-ffn_gate+ffn_up         KLD 0.354928  top 73.529
+only-ffn_down                KLD 0.353853  top 71.667
+only-token_embd              KLD 0.159394  top 81.029
+done

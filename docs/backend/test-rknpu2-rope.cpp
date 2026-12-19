@@ -1,5 +1,5 @@
 // ROPE: RKNPU backend vs CPU backend, bit for bit (decode research #1g/#2
-// follow-up: RoPE fused into the Q/K dequant). Gemma-4 shapes: head dim
+// follow-up: RoPE fused into the Q/K dequant). LFM3 cases at the end. Gemma-4 shapes: head dim
 // 256 (sliding-window layers) and 512 with frequency factors (global
 // layers), NEOX and NORMAL modes, partial rotation, scaled frequencies.
 // Hardware test: needs the board's NPU library. RKNPU_ROPE_ANY=1 lets the
@@ -22,7 +22,9 @@
 #include <vector>
 extern "C" ggml_backend_reg_t ggml_backend_rknpu2_reg(void);
 
-struct rope_case { int hd, n_dims, mode; float base, fscale, attn; bool ff; int max_pos; };
+// ff_ones >= 0: frequency factors 1 for the first ff_ones pairs and 1e30 (no rotation) for the rest, as
+// LFM3-1.7B's rope_freqs on its global layers (32 of 64); otherwise random factors
+struct rope_case { int hd, n_dims, mode; float base, fscale, attn; bool ff; int max_pos; int ff_ones = -1; };
 
 static std::vector<float> run(ggml_backend_t be, const rope_case& c, int nh, int nt, const std::vector<float>& xv,
                               const std::vector<int32_t>& pv, const std::vector<float>& fv) {
@@ -57,6 +59,9 @@ int main() {
         {512, 128, GGML_ROPE_TYPE_NEOX,   1000000.0f,  1.0f,  1.0f,  true,  32000},  // partial rotation, long positions
         {256, 256, GGML_ROPE_TYPE_NORMAL, 10000.0f,    0.5f,  1.3f,  false, 4000},   // NORMAL mode, scaled
         {128, 64,  GGML_ROPE_TYPE_NEOX,   500000.0f,   0.25f, 0.9f,  true,  100000},
+        // LFM3: head dim 128, NEOX; sliding-window layers (base 1e4) and global layers (base 1e6, rope_freqs)
+        {128, 128, GGML_ROPE_TYPE_NEOX,   10000.0f,    1.0f,  1.0f,  false, 4000},
+        {128, 128, GGML_ROPE_TYPE_NEOX,   1000000.0f,  1.0f,  1.0f,  true,  40000, 32},
     };
     int bad = 0;
     for (const auto& c : cases) {
@@ -67,7 +72,7 @@ int main() {
         std::vector<int32_t> pv(nt);
         for (auto& v : xv) v = d(g);
         for (auto& v : pv) v = (int32_t)(g() % (uint32_t)c.max_pos);
-        for (auto& v : fv) v = 1.0f + (float)(g() % 1000) / 37.0f;
+        for (size_t i = 0; i < fv.size(); ++i) fv[i] = c.ff_ones < 0 ? 1.0f + (float)(g() % 1000) / 37.0f : (int)i < c.ff_ones ? 1.0f : 1e30f;
         const auto a = run(cpu, c, nh, nt, xv, pv, fv);
         const auto b = run(npu, c, nh, nt, xv, pv, fv);
         size_t diff = 0;

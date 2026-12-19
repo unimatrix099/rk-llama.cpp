@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Greedy decode identity check vs reference texts (pre-loop build 856ddb3ac, 2026-10-02).
-ulimit -n 65536; cd ~/rk-llama.cpp-rebase
+ulimit -n 65536; cd ${RK_DIR:-~/rk-llama.cpp-rebase}
 REF=~/bench-logs/2026-10-02-nthreads/mtp
 ulimit -c unlimited; build/bin/llama-server -m ~/models/gemma-4-E4B-it-Q4_0-ggmlorg.gguf -t 4 -c 4096 --port 8095 --temp 0 > /tmp/dc-server.txt 2>&1 & P=$!
 for i in $(seq 120); do curl -sf localhost:8095/health >/dev/null && break; sleep 1; done

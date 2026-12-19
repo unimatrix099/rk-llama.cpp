@@ -8,6 +8,7 @@
 #include "rknpu2-configuration.h"
 #include "rknpu2-dispatch-pool.h"
 #include "rknpu2-native-layout.h"
+#include "rknpu2-w4-codes.h"
 
 #include <rknn_api.h>
 #include <rknn_matmul_api.h>
@@ -27,6 +28,7 @@
 #include <unordered_set>
 #include <functional>
 #include <map>
+#include <set>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -141,6 +143,18 @@ struct IOMMUDomainManager {
         }
     }
 
+    // A domain no allocation of this manager uses yet (weights, KV mirrors), for buffers it does not track;
+    // 0 when the user restricted the domains (RKNPU_DOMAINS) or every domain is taken
+    int32_t first_unused_domain() {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (!allowed_domains.empty()) return 0;
+        for (int32_t i = 0; i <= 15; ++i) {
+            auto it = domain_sizes.find(i);
+            if (it == domain_sizes.end() || it->second == 0) return i;
+        }
+        return 0;
+    }
+
     // Function for getting a new dummy context in the required domain
     rknn_matmul_ctx get_allocator_context(int32_t domain_id) {
         std::lock_guard<std::mutex> lock(mutex);
@@ -166,6 +180,8 @@ private:
     }
 };
 static IOMMUDomainManager g_domain_manager;
+
+
 
 // M-dependent routing threshold (RKNPU_CPU_DECODE env variable).
 // When set to M > 0, MUL_MAT ops whose batch dimension is below M are
@@ -286,6 +302,45 @@ static std::vector<MatrixSegmentK> compute_k_segments(int K_op, int k_limit, int
     return segments;
 }
 
+static bool rknpu_shared_signs() {
+    static const bool v = []() {
+        const char* e = std::getenv("RKNPU_SHARED_SIGNS");
+        return e != nullptr && std::atoi(e) == 1;
+    }();
+    return v;
+}
+
+// RKNPU_W4_CODES=<dir>: W4A4 weights take their int4 codes and per-row scales from <dir>/<name>.w4 (made
+// offline, e.g. by GPTQ: docs/backend/rknpu2-w4a4-sim/gptq-w4.cpp; format in rknpu2-w4-codes.h) instead of
+// rounding the rotated weight here. A file is used only if its K, K_op, N, Hadamard block and sign seed are
+// this backend's own for the tensor; otherwise the tensor is rounded as usual, with a warning.
+static std::atomic<int> g_w4_codes_loaded{0};
+static std::atomic<double> g_w4_codes_min_corr{1.0};   // lowest weight/codes correlation accepted
+static const char* rknpu_w4_codes_dir() {
+    static const char* d = []() -> const char* {
+        const char* e = std::getenv("RKNPU_W4_CODES");
+        return (e && *e) ? e : nullptr;
+    }();
+    return d;
+}
+static bool rknpu_w4_codes_load(const char* name, int K, int K_op, int N, int hb, uint64_t seed, uint64_t data_hash,
+                                const std::vector<MatrixSegmentK>& ksegs, rknpu_w4_header& h,
+                                std::vector<float>& scales, std::vector<uint8_t>& codes) {
+    const char* dir = rknpu_w4_codes_dir();
+    if (!dir || name[0] == '\0') return false;
+    if (!rknpu_w4_read(std::string(dir) + "/" + name + ".w4", h, scales, codes)) return false;
+    bool chunks_ok = true;   // each backend K segment must lie inside one scale chunk
+    for (const auto& ks : ksegs) chunks_ok = chunks_ok && (h.kseg == 0 || (ks.offset_k % h.kseg == 0 && ks.size_k <= h.kseg));
+    const char* bad = h.K != K ? "K" : h.K_op != K_op ? "K_op" : h.N != N ? "N" : h.hb != hb ? "Hadamard block" :
+                      h.seed != seed ? "sign seed" : !chunks_ok ? "K segment" :
+                      h.data_hash != data_hash ? "weights hash" : nullptr;
+    if (bad) {
+        fprintf(stderr, "RKNPU2: W4 codes for %s ignored (%s mismatch)\n", name, bad);
+        return false;
+    }
+    return true;
+}
+
 // --- Structs ---
 
 // RKNN buffer context
@@ -396,6 +451,21 @@ using rknpu_dispatch_pool = rknpu_dispatch_pool_t<rknpu_matmul_context>;
 // weight), owning its own DMA buffers. B_layout NORM or TP_NORM: the driver
 // takes row-major data directly (checked to fp32 precision, decode research
 // #1e), so K rows feed Q*K^T as TP_NORM and V rows feed P*V as NORM.
+// IOMMU domain of the attention contexts. Their DMA buffers grow with n_kv (Q*K^T scores
+// M x n_kv per core: 3 x 95 MB at 23k), and in domain 0, beside the packed weights and the
+// weight matmul contexts, a default server (-c 40960) ran out of IOVA at n_kv ~23k on
+// LFM3-1.7B Q8_0 ("failed to allocate IOVA: -12"). A domain of their own, the first one no
+// weights use, is chosen once, at the first attention op (weights are loaded by then).
+// RKNPU_FA_DOMAIN=<id> overrides it (-1: the old domain 0).
+static int32_t rknpu_attn_domain() {
+    static const int32_t d = []() {
+        const char* env = std::getenv("RKNPU_FA_DOMAIN");
+        if (env) return std::max<int32_t>(0, (int32_t)std::atoi(env));
+        return g_domain_manager.first_unused_domain();
+    }();
+    return d;
+}
+
 struct rknpu_attn_context {
     rknn_matmul_info info;
     rknn_matmul_io_attr io_attr;
@@ -426,6 +496,7 @@ struct rknpu_attn_context {
         info.type = fp16_c ? RKNN_FLOAT16_MM_FLOAT16_TO_FLOAT16 : RKNN_FLOAT16_MM_FLOAT16_TO_FLOAT32;
         info.B_layout = (int16_t)(want_native && want_native_b ? RKNN_MM_LAYOUT_NATIVE : b_layout);
         info.AC_layout = want_native ? RKNN_MM_LAYOUT_NATIVE : RKNN_MM_LAYOUT_NORM;
+        info.iommu_domain_id = rknpu_attn_domain();
         if (rknn_matmul_create(&ctx, &info, &io_attr) < 0) { ctx = 0; return; }
         if (want_native) {
             native = rknpu2_native_geom_from_dims(io_attr.A.dims, io_attr.A.n_dims, &a_geom) == 0 &&
@@ -576,6 +647,7 @@ struct rknpu_w4a4_job {
     const float* chan = nullptr;                                        // per-channel B scales, [s * N + n]
     float a_clip = 1.0f, hdiv = 1.0f;
     int started = -1;                                                   // last chunk started
+    int glu_op = GGML_GLU_OP_GEGLU;                                     // ffn_gate job: the FFN's GLU (GEGLU/SWIGLU)
 };
 
 // A few persistent workers for blocking NPU calls that should overlap CPU
@@ -676,23 +748,53 @@ struct ggml_backend_rknpu_context {
             const int v = env ? std::atoi(env) : 5;
             return (uint64_t)(v >= 1 ? v : 5);
         }();
-        for (auto s = attn_shape_use.begin(); s != attn_shape_use.end(); ) {
-            if (s->second + max_age < attn_call) {
-                for (auto c = attn_ctx_cache.begin(); c != attn_ctx_cache.end(); ) {
-                    if (std::make_tuple(std::get<0>(c->first), std::get<1>(c->first), std::get<2>(c->first), std::get<3>(c->first), std::get<5>(c->first)) == s->first) {
-                        c = attn_ctx_cache.erase(c);
-                    } else {
-                        ++c;
+        auto evict_older = [&](uint64_t age) {   // frees every shape last used more than `age` attention ops ago
+            for (auto s = attn_shape_use.begin(); s != attn_shape_use.end(); ) {
+                if (s->second + age < attn_call) {
+                    for (auto c = attn_ctx_cache.begin(); c != attn_ctx_cache.end(); ) {
+                        if (std::make_tuple(std::get<0>(c->first), std::get<1>(c->first), std::get<2>(c->first), std::get<3>(c->first), std::get<5>(c->first)) == s->first) {
+                            c = attn_ctx_cache.erase(c);
+                        } else {
+                            ++c;
+                        }
                     }
+                    s = attn_shape_use.erase(s);
+                } else {
+                    ++s;
                 }
-                s = attn_shape_use.erase(s);
-            } else {
-                ++s;
             }
-        }
+        };
+        evict_older(max_age);
         auto c = std::make_unique<rknpu_attn_context>(M, K, N, b_layout, core_id, fp16_c);
-        if (c->ctx == 0) return nullptr;
+        if (c->ctx == 0) {
+            // The IOMMU domain is full. When the global-attention layers come closer together than
+            // max_age ops (LFM3: 1-2 apart), the previous ubatches' long-KV shapes are still cached:
+            // free everything the current op does not use and retry once
+            c.reset();
+            evict_older(0);
+            c = std::make_unique<rknpu_attn_context>(M, K, N, b_layout, core_id, fp16_c);
+        }
+        if (c->ctx == 0) {
+            print_dma_use("attention context allocation failed", M, K, N);
+            return nullptr;
+        }
         return (attn_ctx_cache[key] = std::move(c)).get();
+    }
+
+    // What the shape-keyed caches hold in DMA memory (they share the IOMMU domain with the packed weights)
+    void print_dma_use(const char* why, int M, int K, int N) {
+        size_t a = 0, cb = 0, at = 0, mm_ac = 0;
+        std::set<int> ms;
+        for (auto& e : a_buffer_cache) if (e.second) a += e.second->size;
+        for (auto& e : c_buffer_cache) if (e.second) cb += e.second->size;
+        for (auto& e : attn_ctx_cache) at += (size_t)e.second->io_attr.A.size + e.second->io_attr.B.size + e.second->io_attr.C.size;
+        for (auto& e : matmul_ctx_cache) { ms.insert(std::get<2>(e.first)); mm_ac += (size_t)e.second->io_attr.A.size + e.second->io_attr.C.size; }
+        std::string mlist;
+        for (int m : ms) mlist += " " + std::to_string(m);
+        fprintf(stderr, "RKNPU2: %s (M %d, K %d, N %d): attention contexts %zu (%zu MiB), A buffers %zu (%zu MiB), "
+                "C buffers %zu (%zu MiB), weight matmul contexts %zu (A+C %zu MiB), their M:%s\n",
+                why, M, K, N, attn_ctx_cache.size(), at >> 20, a_buffer_cache.size(), a >> 20,
+                c_buffer_cache.size(), cb >> 20, matmul_ctx_cache.size(), mm_ac >> 20, mlist.c_str());
     }
 
     // Team size for the per-row OpenMP regions, set by llama through
@@ -1984,8 +2086,13 @@ static bool rknpu_set_rows_supported(const struct ggml_tensor* op) {
     if (b->ne[2] != 1 || b->ne[3] != 1 || op->ne[2] != 1 || op->ne[3] != 1 || idx->ne[0] != b->ne[1] || ggml_nrows(idx) != 1) return false;
     if (b->nb[0] != sizeof(float) || op->nb[0] != ggml_type_size(op->type) || b->ne[0] != op->ne[0]) return false;
     const struct ggml_tensor* src = b->view_src ? b->view_src : b;
+    // a plain projection this backend runs (V of models without a V norm, e.g. LFM2/LFM3): taking its
+    // KV write keeps [K/V write, attention] in the NPU split; on the CPU the write's split boundary left
+    // the following FLASH_ATTN_EXT with the CPU, unasked
+    const bool own_proj = src->op == GGML_OP_MUL_MAT && src->src[0] && src->src[0]->buffer &&
+                          strcmp(ggml_backend_buft_name(ggml_backend_buffer_get_type(src->src[0]->buffer)), "RKNPU") == 0;
     return (src->op == GGML_OP_ROPE && rknpu_rope_supported(src)) ||
-           (src->op == GGML_OP_RMS_NORM && rknpu_head_norm_supported(src));
+           (src->op == GGML_OP_RMS_NORM && rknpu_head_norm_supported(src)) || own_proj;
 }
 // one row into the cache
 static inline void rknpu_kv_store_row(const struct ggml_tensor* sr, char* cache, const void* idxp, int64_t i, const float* row,
@@ -2009,7 +2116,8 @@ static void rknpu_set_rows_op(struct ggml_tensor* sr, int n_omp) {
 }
 
 static bool rknpu_glu_supported(const struct ggml_tensor* op) {
-    if (ggml_get_glu_op(op) != GGML_GLU_OP_GEGLU) return false;
+    if (ggml_get_glu_op(op) != GGML_GLU_OP_GEGLU && ggml_get_glu_op(op) != GGML_GLU_OP_SWIGLU) return false;
+    if (ggml_get_op_params_i32(op, 1) != 0) return false;   // swapped halves: not the split form llama builds
     const struct ggml_tensor *a = op->src[0], *b = op->src[1];
     if (!a || !b || a->type != GGML_TYPE_F32 || b->type != GGML_TYPE_F32 || op->type != GGML_TYPE_F32) return false;
     if (!ggml_is_contiguous_1(a) || !ggml_is_contiguous_1(b)) return false;
@@ -2040,15 +2148,38 @@ static inline void rknpu_geglu_row(int64_t n, float* y, const float* x, const fl
     }
 }
 
+// SwiGLU row: silu(x) * g, silu(x) = x / (1 + exp(-x)), as ggml-cpu's ggml_vec_swiglu_f32
+static inline void rknpu_swiglu_row(int64_t n, float* y, const float* x, const float* g) {
+    int64_t i = 0;
+#ifdef __ARM_NEON
+    const float32x4_t one = vdupq_n_f32(1.0f);
+    for (; i + 4 <= n; i += 4) {
+        const float32x4_t xv = vld1q_f32(x + i);
+        const float32x4_t si = vdivq_f32(xv, vaddq_f32(one, rknpu_v_expf(vnegq_f32(xv))));
+        vst1q_f32(y + i, vmulq_f32(si, vld1q_f32(g + i)));
+    }
+#endif
+    for (; i < n; ++i) {   // not reached for the supported widths (multiple of 4)
+        y[i] = x[i] / (1.0f + expf(-x[i])) * g[i];
+    }
+}
+
+// one row of the FFN's GLU (op: GGML_GLU_OP_GEGLU or GGML_GLU_OP_SWIGLU)
+static inline void rknpu_glu_row(int op, int64_t n, float* y, const float* x, const float* g) {
+    if (op == GGML_GLU_OP_SWIGLU) rknpu_swiglu_row(n, y, x, g);
+    else                          rknpu_geglu_row(n, y, x, g);
+}
+
 static void rknpu_geglu(struct ggml_tensor* dst, int n_omp) {
     const struct ggml_tensor *a = dst->src[0], *b = dst->src[1];
     const int64_t nc = a->ne[0], nr = ggml_nrows(dst);
+    const int op = ggml_get_glu_op(dst);
     const char* a_base = (const char*)get_tensor_real_ptr(a);
     const char* b_base = (const char*)get_tensor_real_ptr(b);
     char* d_base = (char*)get_tensor_real_ptr(dst);
     #pragma omp parallel for num_threads(n_omp) if(nr > 1)
     for (int64_t r = 0; r < nr; ++r) {
-        rknpu_geglu_row(nc, (float*)(d_base + r * dst->nb[1]), (const float*)(a_base + r * a->nb[1]), (const float*)(b_base + r * b->nb[1]));
+        rknpu_glu_row(op, nc, (float*)(d_base + r * dst->nb[1]), (const float*)(a_base + r * a->nb[1]), (const float*)(b_base + r * b->nb[1]));
     }
 }
 
@@ -2075,7 +2206,7 @@ static void __attribute__((noinline)) rknpu_fused_up_geglu_block(
             chan + N_offset, /*store=*/ true);
     }
     for (int r = 0; r < nr; ++r) {
-        rknpu_geglu_row(N, y_base + (size_t)(m_abs + r) * ys, gate_base + (size_t)(m_abs + r) * gs, ubuf.data() + (size_t)r * N);
+        rknpu_glu_row(ggml_get_glu_op(glu), N, y_base + (size_t)(m_abs + r) * ys, gate_base + (size_t)(m_abs + r) * gs, ubuf.data() + (size_t)r * N);
     }
 }
 
@@ -2129,7 +2260,7 @@ static void __attribute__((noinline)) rknpu_fused_gate_up_geglu_block(
     }
     rknpu_deferred_gate_rows(dg, gbuf.data(), (size_t)N, chunk, r0, nr);
     for (int r = 0; r < nr; ++r) {
-        rknpu_geglu_row(N, y_base + (size_t)(m_abs + r) * ys, gbuf.data() + (size_t)r * N, ubuf.data() + (size_t)r * N);
+        rknpu_glu_row(ggml_get_glu_op(glu), N, y_base + (size_t)(m_abs + r) * ys, gbuf.data() + (size_t)r * N, ubuf.data() + (size_t)r * N);
     }
 }
 
@@ -2316,7 +2447,7 @@ static void rknpu_w4a4_job_collect(rknpu_w4a4_job& j, int c, float* dst, int n_o
 // job's A-prep (per K-segment: Hadamard range, amax, INT4 pack) straight
 // into its A buffer for this chunk instead of being written out
 static void __attribute__((noinline)) rknpu_fused_gate_up_geglu_prep_block(
-        rknpu_w4a4_job& j, const rknpu_deferred_gate& dg, int chunk, int m_abs, int r0, int nr, int N,
+        rknpu_w4a4_job& j, const rknpu_deferred_gate& dg, int glu_op, int chunk, int m_abs, int r0, int nr, int N,
         const float* common, const std::vector<std::shared_ptr<rknn_tensor_mem>>& c_mem,
         const std::vector<rknpu2_native_geom>& c_geom, const std::vector<MatrixSegmentN>& segs, const float* chan) {
     static thread_local std::vector<float> ubuf, gbuf, yrow, full_row;
@@ -2335,7 +2466,7 @@ static void __attribute__((noinline)) rknpu_fused_gate_up_geglu_prep_block(
     rknpu_deferred_gate_rows(dg, gbuf.data(), (size_t)N, chunk, r0, nr);
     for (int r = 0; r < nr; ++r) {
         const int m = m_abs + r;
-        rknpu_geglu_row(N, yrow.data(), gbuf.data() + (size_t)r * N, ubuf.data() + (size_t)r * N);
+        rknpu_glu_row(glu_op, N, yrow.data(), gbuf.data() + (size_t)r * N, ubuf.data() + (size_t)r * N);
         for (size_t sg = 0; sg < j.seg_off.size(); ++sg) {
             const int len = j.seg_len[sg];
             grow(full_row, (size_t)len);
@@ -2394,7 +2525,7 @@ static void rknpu_job_rows(const rknpu_w4a4_job& j, float* dst, size_t dst_strid
 // tile by tile: the same operations as dequantizing both (store path) and
 // then rknpu_geglu_row, so element-exact, without the row buffers.
 static void __attribute__((noinline)) rknpu_gate_up_geglu_tiles(
-        float* y, size_t ys, const int16_t* cg, const int16_t* cu, int r0, int nr, const rknpu2_native_geom& geom,
+        int glu_op, float* y, size_t ys, const int16_t* cg, const int16_t* cu, int r0, int nr, const rknpu2_native_geom& geom,
         int n_limit, const float* common_g, const float* common_u, const float* chan_g, const float* chan_u) {
 #ifdef __ARM_NEON
     const float32x4_t c0 = vdupq_n_f32(0.79788456080286535587989211986876f), c1 = vdupq_n_f32(0.044715f);
@@ -2406,6 +2537,11 @@ static void __attribute__((noinline)) rknpu_gate_up_geglu_tiles(
         gel = vbslq_f32(vcleq_f32(xv, vdupq_n_f32(-10.0f)), vdupq_n_f32(0.0f), gel);
         gel = vbslq_f32(vcgeq_f32(xv, vdupq_n_f32(10.0f)), xv, gel);
         return vmulq_f32(gel, g);
+    };
+    const bool swiglu = glu_op == GGML_GLU_OP_SWIGLU;
+    auto glu_mul = [&](float32x4_t xv, float32x4_t g) {   // the same per-element ops as rknpu_glu_row
+        if (swiglu) return vmulq_f32(vdivq_f32(xv, vaddq_f32(one, rknpu_v_expf(vnegq_f32(xv)))), g);
+        return gelu_mul(xv, g);
     };
     const int outer = n_limit / 8;
     // prefetch both C streams pf tiles ahead: each tile is one line of this
@@ -2433,8 +2569,8 @@ static void __attribute__((noinline)) rknpu_gate_up_geglu_tiles(
             const float32x4_t u0 = vmulq_f32(vcvtq_f32_s32(vmovl_s16(vget_low_s16(u16))),  vmulq_f32(su0, vcu));
             const float32x4_t u1 = vmulq_f32(vcvtq_f32_s32(vmovl_s16(vget_high_s16(u16))), vmulq_f32(su1, vcu));
             float* yr = y + (size_t)r * ys + n0;
-            vst1q_f32(yr,     gelu_mul(x0, u0));
-            vst1q_f32(yr + 4, gelu_mul(x1, u1));
+            vst1q_f32(yr,     glu_mul(x0, u0));
+            vst1q_f32(yr + 4, glu_mul(x1, u1));
         }
     }
 #else
@@ -2478,7 +2614,7 @@ static void __attribute__((noinline)) rknpu_ffn_fused_block(rknpu_w4a4_job& g, r
         }
         for (size_t idx = 0; idx < g.nas; ++idx) {
             const int N_offset = g.nsegs[idx].offset_n;
-            rknpu_gate_up_geglu_tiles(ubuf.data() + N_offset, (size_t)N,
+            rknpu_gate_up_geglu_tiles(g.glu_op, ubuf.data() + N_offset, (size_t)N,
                 (const int16_t*)g.c[c & 1][idx]->virt_addr, (const int16_t*)u.c[c & 1][idx]->virt_addr,
                 r0, nr, g.c_geom[idx], g.nsegs[idx].size_n, cg, cu, g.chan + N_offset, u.chan + N_offset);
         }
@@ -2490,7 +2626,7 @@ static void __attribute__((noinline)) rknpu_ffn_fused_block(rknpu_w4a4_job& g, r
         const int m = c * g.MC + r0 + r;
         const float* yr = ubuf.data() + (size_t)r * N;
         if (!tiles) {
-            rknpu_geglu_row(N, yrow.data(), gbuf.data() + (size_t)r * N, ubuf.data() + (size_t)r * N);
+            rknpu_glu_row(g.glu_op, N, yrow.data(), gbuf.data() + (size_t)r * N, ubuf.data() + (size_t)r * N);
             yr = yrow.data();
         }
         for (size_t sg = 0; sg < d.seg_off.size(); ++sg) {
@@ -2572,7 +2708,9 @@ static void rknpu_ffn_block(ggml_backend_rknpu_context* bctx, const struct ggml_
 
 static bool rknpu_fa_supported(const struct ggml_tensor* op) {
     const struct ggml_tensor *q = op->src[0], *k = op->src[1], *v = op->src[2], *mask = op->src[3], *sinks = op->src[4];
-    if (!q || !k || !v || sinks) return false;
+    // kv_rows (src[5], ggml_flash_attn_ext_rows): mask column i reads K/V row kv_rows[i]; both NPU paths read
+    // rows 0..n_kv-1, so they would attend to the wrong cells (multi-sequence unified caches)
+    if (!q || !k || !v || sinks || op->src[5]) return false;
     if (q->type != GGML_TYPE_F32 || k->type != GGML_TYPE_F16 || v->type != GGML_TYPE_F16 || op->type != GGML_TYPE_F32) return false;
     if (mask && mask->type != GGML_TYPE_F16) return false;
     float max_bias = 0.0f;
@@ -3122,6 +3260,10 @@ static void rknpu_flash_attn(ggml_backend_rknpu_context* bctx, struct ggml_tenso
 static enum ggml_status ggml_backend_rknpu_graph_compute_impl(ggml_backend_t backend, struct ggml_cgraph* cgraph);
 
 static enum ggml_status ggml_backend_rknpu_graph_compute(ggml_backend_t backend, struct ggml_cgraph* cgraph) {
+    static std::once_flag w4_report;
+    std::call_once(w4_report, []() {
+        if (rknpu_w4_codes_dir()) fprintf(stderr, "RKNPU2: W4 codes: %d tensors from %s (lowest weight correlation %.3f)\n", g_w4_codes_loaded.load(), rknpu_w4_codes_dir(), g_w4_codes_min_corr.load());
+    });
     if (!g_rknpu_profile.on) return ggml_backend_rknpu_graph_compute_impl(backend, cgraph);
     auto t0 = std::chrono::steady_clock::now();
     auto st = ggml_backend_rknpu_graph_compute_impl(backend, cgraph);
@@ -3239,6 +3381,7 @@ static enum ggml_status ggml_backend_rknpu_graph_compute_impl(ggml_backend_t bac
                      backend_ctx->ffn_gate.seg_off.size() == 1 && backend_ctx->ffn_up.seg_off.size() == 1 &&
                      backend_ctx->ffn_gate.seg_len[0] == backend_ctx->ffn_gate.K && backend_ctx->ffn_up.seg_len[0] == backend_ctx->ffn_up.K;
                 if (ok) {
+                    backend_ctx->ffn_gate.glu_op = ggml_get_glu_op(ng);
                     rknpu_ffn_block(backend_ctx, x, nd, n_omp);
                     backend_ctx->ffn_gate.node = backend_ctx->ffn_up.node = backend_ctx->ffn_down.node = nullptr;
                     node_i += 3;
@@ -3824,7 +3967,7 @@ static enum ggml_status ggml_backend_rknpu_graph_compute_impl(ggml_backend_t bac
                             float common[4];
                             for (int r = 0; r < nr; ++r) common[r] = scales_A[m0 + r0 + r] / hadamard_divisor;
                             if (stage_down) {
-                                rknpu_fused_gate_up_geglu_prep_block(backend_ctx->down_job, dg, c, m0 + r0, r0, nr, N, common,
+                                rknpu_fused_gate_up_geglu_prep_block(backend_ctx->down_job, dg, ggml_get_glu_op(fuse_glu), c, m0 + r0, r0, nr, N, common,
                                     cslot(c), c_geom, active_n_segments, scales_B_grid->data() + k_idx * (size_t)N);
                             } else {
                                 rknpu_fused_gate_up_geglu_block(fuse_glu, dg, c, m0 + r0, r0, nr, N, common,
@@ -4620,7 +4763,6 @@ static void ggml_backend_rknpu_buffer_set_tensor(ggml_backend_buffer_t buffer, s
             // seeds change with ASLR, making W4A4_HADAMARD results
             // unreproducible across runs and builds. Fall back to the
             // address only for unnamed tensors.
-            uint64_t seed = 1469598103934665603ull;
             // RKNPU_SHARED_SIGNS=1: seed from K instead, so every weight
             // with the same K shares one sign vector. The rotation only has
             // to be consistent between a matmul's A and B, not unique per
@@ -4629,19 +4771,9 @@ static void ggml_backend_rknpu_buffer_set_tensor(ggml_backend_buffer_t buffer, s
             // gate/up, all have K=2560 on E4B). This flag exists to measure
             // whether correlating those tensors' quantization error costs
             // anything before the reuse cache is built. See #3h.
-            static const bool shared_signs = []() {
-                const char* e = std::getenv("RKNPU_SHARED_SIGNS");
-                return e != nullptr && std::atoi(e) == 1;
-            }();
-            if (shared_signs) {
-                seed = (seed ^ (uint64_t)K_op) * 1099511628211ull;
-            } else if (tensor->name[0] != '\0') {
-                for (const char* c = tensor->name; *c; ++c) {
-                    seed = (seed ^ (uint8_t)*c) * 1099511628211ull;
-                }
-            } else {
-                seed = reinterpret_cast<uintptr_t>(tensor);
-            }
+            const uint64_t seed = (rknpu_shared_signs() || tensor->name[0] != '\0')
+                ? rknpu_w4_sign_seed(tensor->name, K_op, rknpu_shared_signs())
+                : (uint64_t)reinterpret_cast<uintptr_t>(tensor);
             std::mt19937 gen((std::mt19937::result_type)seed);
             std::uniform_int_distribution<int> distrib(0, 1);
 
@@ -4695,6 +4827,50 @@ static void ggml_backend_rknpu_buffer_set_tensor(ggml_backend_buffer_t buffer, s
         // scale == amax/127 (see the note in rknpu2-calibration.h)
         const float pc_divisor = b_int4 ? 7.0f : 127.0f;
         const float pc_clip    = b_int4 ? rknpu2_calibration::b_clip_factor() : 1.0f;
+        std::vector<float> w4_scales;
+        std::vector<uint8_t> w4_codes;
+        rknpu_w4_header w4_h;
+        bool w4_codes_used = b_int4 && per_channel && pipeline->use_hadamard &&
+            rknpu_w4_codes_load(tensor->name, K, K_op, N, rknpu2_calibration::hadamard_block_len(K),
+                                rknpu_w4_sign_seed(tensor->name, K_op, rknpu_shared_signs()),
+                                rknpu_w4_codes_dir() ? rknpu_w4_data_hash(data, ggml_nbytes(tensor)) : 0,
+                                k_segments, w4_h, w4_scales, w4_codes);
+        if (w4_codes_used) {
+            // Second check, after the exact weights hash: 8 rows of this weight, rotated as the rounding path
+            // does, must correlate with codes * scale at >= 0.95 (measured: a tensor's own codes, RTN or GPTQ,
+            // from Q4_0 or Q8_0, >= 0.965; LFM3-VL's decoder, fine-tuned from LFM3-1.7B, reaches 0.90-0.95
+            // against 1.7B's codes, so this alone cannot tell a fine-tune apart)
+            std::vector<float> s_vec;
+            {
+                std::lock_guard<std::mutex> lock(ctx->mutex);
+                s_vec = ctx->hadamard_s_vectors[tensor];
+            }
+            double worst = 1.0;
+            for (int t = 0; t < 8; ++t) {
+                const int n = (int)((int64_t)t * N / 8);
+                std::vector<float> raw(K), sg(K), rot(K_op);
+                dequantize_row(tensor, data, n, K, raw.data());
+                for (int k = 0; k < K; ++k) sg[k] = raw[k] * s_vec[k];
+                rknpu2_calibration::hadamard_transform(rot.data(), sg.data(), K, K_op);
+                double xy = 0, xx = 0, yy = 0;
+                for (int k = 0; k < K_op; ++k) {
+                    const uint8_t byte = w4_codes[(size_t)n * (K_op / 2) + k / 2];
+                    const int code = (int8_t)((k % 2 ? byte : byte << 4) & 0xF0) >> 4;   // high nibble = odd k, sign-extended
+                    const size_t chunk = w4_h.kseg > 0 ? (size_t)(k / w4_h.kseg) : 0;
+                    const double y = code * (double)w4_scales[chunk * N + n];
+                    xy += rot[k] * y; xx += (double)rot[k] * rot[k]; yy += y * y;
+                }
+                worst = std::min(worst, (xx > 0 && yy > 0) ? xy / std::sqrt(xx * yy) : 0.0);
+            }
+            if (worst < 0.95) {
+                fprintf(stderr, "RKNPU2: W4 codes for %s ignored (weights differ: correlation %.2f)\n", tensor->name, worst);
+                w4_codes_used = false;
+            } else {
+                g_w4_codes_loaded++;
+                double cur = g_w4_codes_min_corr.load();
+                while (worst < cur && !g_w4_codes_min_corr.compare_exchange_weak(cur, worst)) {}
+            }
+        }
 
         // Processing individual segments block-by-block
         size_t k_idx = 0;
@@ -4702,10 +4878,26 @@ static void ggml_backend_rknpu_buffer_set_tensor(ggml_backend_buffer_t buffer, s
             for (const auto& n_seg : n_segments) {
                 if (n_seg.size_n == 0) continue;
 
-                // Dequantizing the block
-                dequantize_tensor_segment(seg_fp32, tensor, ctx, data, K, N, K_op, k_seg, n_seg, pipeline->use_hadamard);
+                // Dequantizing the block (not needed when precomputed codes replace the rounding)
+                if (!w4_codes_used) {
+                    dequantize_tensor_segment(seg_fp32, tensor, ctx, data, K, N, K_op, k_seg, n_seg, pipeline->use_hadamard);
+                }
 
-                if (per_channel) {
+                if (w4_codes_used) {
+                    const size_t row_bytes = (size_t)k_seg.size_k / 2;
+                    seg_npu.resize((size_t)n_seg.size_n * row_bytes);
+                    for (int i = 0; i < n_seg.size_n; ++i) {
+                        uint8_t* out_row = seg_npu.data() + (size_t)i * row_bytes;
+                        const int global_n = n_seg.offset_n + i;
+                        if (global_n < N) {
+                            memcpy(out_row, w4_codes.data() + (size_t)global_n * (K_op / 2) + k_seg.offset_k / 2, row_bytes);
+                            const size_t chunk = w4_h.kseg > 0 ? (size_t)(k_seg.offset_k / w4_h.kseg) : 0;
+                            tensor_block_scales[k_idx * (size_t)N + global_n] = w4_scales[chunk * N + global_n];
+                        } else {
+                            memset(out_row, 0, row_bytes);   // padded rows: zero codes, as the rounding path makes them
+                        }
+                    }
+                } else if (per_channel) {
                     const size_t row_bytes = b_int4 ? (size_t)k_seg.size_k / 2
                                                     : (size_t)k_seg.size_k;
                     seg_npu.resize((size_t)n_seg.size_n * row_bytes);
@@ -4771,7 +4963,9 @@ static void ggml_backend_rknpu_buffer_set_tensor(ggml_backend_buffer_t buffer, s
             memcpy((uint8_t*)tensor->data + offset, data, size);
         }
         // the Q8_0 LM head on W4A4 keeps its original bytes for the exact re-scoring
+        // (by name: an RKNPU_HYBRID pattern can put other Q8_0 weights on W4A4 too, without re-scoring)
         if (rknpu_lmhead_w4() && tensor->type == GGML_TYPE_Q8_0 && pipeline->npu_type_b == rknpu2_configuration::NPU_TYPE_INT4 &&
+            (strcmp(tensor->name, "output.weight") == 0 || strcmp(tensor->name, "token_embd.weight") == 0) &&
             offset == 0 && size == ggml_nbytes(tensor)) {
             std::lock_guard<std::mutex> lock(g_lmhead.mu);
             GGML_ASSERT((!g_lmhead.t || g_lmhead.t == tensor) && "RKNPU2: one Q8_0 LM head expected");
@@ -4946,8 +5140,21 @@ static void ggml_backend_rknpu_device_get_props(ggml_backend_dev_t dev, struct g
     props->caps.events = false;
 }
 
+static bool ggml_backend_rknpu_device_supports_op_impl(const struct ggml_tensor * op);
+
+// RKNPU_DEBUG_OPS=1 also reports every accepted non-MUL_MAT op ("rknpu-dbg op <OP> <name>"), so a census
+// can tell which fused ops (head norm, RoPE, KV write, GLU, attention) a model actually gets
 static bool ggml_backend_rknpu_device_supports_op(ggml_backend_dev_t dev, const struct ggml_tensor * op) {
     UNUSED(dev);
+    const bool ok = ggml_backend_rknpu_device_supports_op_impl(op);
+    static const bool debug_ops = std::getenv("RKNPU_DEBUG_OPS") != nullptr;
+    if (debug_ops && ok && op->op != GGML_OP_MUL_MAT && op->op != GGML_OP_NONE) {
+        GGML_LOG_INFO("rknpu-dbg op %s %s\n", op->op == GGML_OP_GLU ? ggml_glu_op_name(ggml_get_glu_op(op)) : ggml_op_name(op->op), op->name);
+    }
+    return ok;
+}
+
+static bool ggml_backend_rknpu_device_supports_op_impl(const struct ggml_tensor * op) {
 
     // Getting the current device configuration
     const auto& config = rknpu2_configuration::Rknpu2ConfigManager::get_instance().get_current_config();

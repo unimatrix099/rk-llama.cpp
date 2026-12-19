@@ -670,6 +670,33 @@ llama_context::~llama_context() {
     ggml_opt_free(opt_ctx);
 }
 
+// true if an accelerator backend supports a prefill-shaped flash attention but not the same op with kv_rows
+static bool llama_accel_declines_fa_kv_rows(const std::vector<ggml_backend_t> & backends) {
+    ggml_init_params ip = { 16*ggml_tensor_overhead(), nullptr, true };
+    ggml_context * ctx = ggml_init(ip);
+    if (!ctx) {
+        return false;
+    }
+    const int64_t d = 128, n_q = 64, n_kv = 256, n_head = 4;
+    ggml_tensor * q    = ggml_new_tensor_4d(ctx, GGML_TYPE_F32, d, n_q,  n_head, 1);
+    ggml_tensor * k    = ggml_new_tensor_4d(ctx, GGML_TYPE_F16, d, n_kv, 1,      1);
+    ggml_tensor * v    = ggml_new_tensor_4d(ctx, GGML_TYPE_F16, d, n_kv, 1,      1);
+    ggml_tensor * mask = ggml_new_tensor_4d(ctx, GGML_TYPE_F16, n_kv, n_q, 1, 1);
+    ggml_tensor * rows = ggml_new_tensor_2d(ctx, GGML_TYPE_I32, n_kv, 1);
+    ggml_tensor * fa      = ggml_flash_attn_ext     (ctx, q, k, v, mask,       1.0f, 0.0f, 0.0f);
+    ggml_tensor * fa_rows = ggml_flash_attn_ext_rows(ctx, q, k, v, mask, rows, 1.0f, 0.0f, 0.0f);
+    bool declines = false;
+    for (ggml_backend_t backend : backends) {
+        ggml_backend_dev_t dev = ggml_backend_get_device(backend);
+        if (dev && ggml_backend_dev_type(dev) == GGML_BACKEND_DEVICE_TYPE_ACCEL &&
+            ggml_backend_dev_supports_op(dev, fa) && !ggml_backend_dev_supports_op(dev, fa_rows)) {
+            declines = true;
+        }
+    }
+    ggml_free(ctx);
+    return declines;
+}
+
 void llama_context::resolve_fused_ops(const llama_memory_context_i * mctx, uint32_t n_seqs) {
     const char * func = __func__;
     auto resolve = [&](const llm_fused_op_probe & probe, bool & enabled) {
@@ -728,6 +755,14 @@ void llama_context::resolve_fused_ops(const llama_memory_context_i * mctx, uint3
     if (cparams.auto_fa) {
         resolve(llm_fused_op_flash_attn_probe, cparams.flash_attn);
         cparams.auto_fa = false;
+    }
+
+    // an accelerator that takes flash attention for CPU layers but not its kv_rows form (RKNPU2) would
+    // lose every attention op of a unified cache - the default llama-server - to the CPU; the dense-mask
+    // fallback keeps them on the accelerator
+    if (cparams.auto_fkvr && cparams.flash_attn && llama_accel_declines_fa_kv_rows(backend_ptrs)) {
+        LLAMA_LOG_INFO("%s: an accelerator declines Flash Attention over K/V rows, set to disabled\n", func);
+        cparams.auto_fkvr = false;
     }
 
     // the fallback attends to the whole unified cache with a dense mask
