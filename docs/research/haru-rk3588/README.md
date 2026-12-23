@@ -29,7 +29,7 @@ State of the plan:
 | 2 | Digit pipelines' activation preparation on the OpenMP team | done: model stage 136 to 129 ms, bit-identical |
 | 3 | The codec on its own threads (`HARU_PIPELINE=1`) | done: step 284 to 211 ms |
 | 4 | Shorter text-model chain | done: activation preparation on one thread with NEON, step 211 to 200 ms, bit-identical. Sharing one preparation between matrices with the same input is no longer worth a GPTQ rerun (about 1 ms left to gain) |
-| 5 | Settle quality (larger evaluation) | running: 48 runs (`w4pipe` and `w4full`, seeds 4-9), results in `~/haru/tests/e2e/results-big.tsv` |
+| 5 | Settle quality (larger evaluation) | done for the audio check: 24 more runs each (seeds 4-9), WER 28.4% for `w4pipe` and 23.7% for `w4full` (`scripts/e2e2-results-big.tsv`); see Step 5 |
 | 6 | The codec MLPs off the NPU, on an int8 CPU kernel (`RKNPU_CPU_NAMES`) | done: bit-identical to the NPU's result, 39 GMAC/s on one core; the step does not change (197-201 ms), because the NPU was not what the codec and the text model compete for |
 
 ## Result
@@ -411,6 +411,22 @@ little whichever device or core runs the codec, and why the step of the pipeline
 Per frame the board moves about 1.9 GB of text-model weights, 0.36 GB for the head, 0.54 GB for the codec's
 bottleneck stage, about 0.16 GB for the logits, and the tensors of the DeltaNet state and the codec's CPU operations
 (not measured; several hundred MB).
+
+### Larger audio check (item 5)
+
+Four questions, seeds 4 to 9, text against the transcript of the audio (`scripts/e2e2-results-big.tsv`):
+
+| Configuration | Runs | Words | WER | Runs with at most 1 error | Runs with every word wrong |
+|---|---|---|---|---|---|
+| `w4pipe` (8-bit codec MLPs, codec threads) | 24 | 215 | 28.4% | 10 | 4 |
+| `w4full` (fp16 codec on the CPU, sequential) | 24 | 207 | 23.7% | 15 | 4 |
+
+With the first 12 runs the 8-bit codec stands at 26% over 36 runs and the fp16 codec nearer 20%. The 8-bit codec
+MLPs cost some intelligibility, about 5 points of WER, and neither is clean: both have replies that come out as
+other words entirely, mostly short ones and the name "Haru". The 8-bit NPU configuration of 2026-12-20 measured
+16.5% and the CPU reference was not better than that on short replies, so part of this is the model and the ASR
+model on one-second clips; the rest is the 4-bit text model and the 8-bit codec. Nobody has listened to the files
+(`~/haru/tests/e2e/*-s[4-9].wav`).
 
 ### What could still be gained, and what cannot
 
