@@ -11,7 +11,7 @@ index f2791f6..df38fc2 100644
                  dialogue.step(user_frame(i), r);
                  steps.push_back(seconds_since(stepping));
 diff --git a/src/common/backend.cpp b/src/common/backend.cpp
-index c496430..b5fd927 100644
+index c496430..460833c 100644
 --- a/src/common/backend.cpp
 +++ b/src/common/backend.cpp
 @@ -7,6 +7,7 @@
@@ -22,7 +22,17 @@ index c496430..b5fd927 100644
  #include <set>
  #include <stdexcept>
  #include <string>
-@@ -274,6 +275,30 @@ ggml_backend_t init_backend(const std::string & name) {
+@@ -194,6 +195,9 @@ ggml_backend_t start_device(ggml_backend_dev_t device, int threads) {
+ }
+ 
+ int default_threads() {
++    if (const char * env = std::getenv("SPEECH_THREADS")) {
++        if (std::atoi(env) > 0) return std::min(max_threads(), std::atoi(env));
++    }
+     static const int threads = std::min(max_threads(), [] {
+ #if defined(__EMSCRIPTEN_PTHREADS__)
+         // A browser tells no performance cores from the others, and ggml starts its threads for each graph. Silero VAD
+@@ -274,6 +278,30 @@ ggml_backend_t init_backend(const std::string & name) {
      return start_device(find_device(name.empty() ? "auto" : name), default_threads());
  }
  

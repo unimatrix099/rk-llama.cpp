@@ -13,12 +13,12 @@ files load only in [speech.cpp](https://github.com/nyosegawa/speech.cpp), not in
 | CPU, stock speech.cpp | 607 ms | 0.22x | measured |
 | 8-bit NPU (`npu2.env`) | 374 ms | 0.35x | working, audio checked (WER 16.5%) |
 | 4-bit GPTQ text model on the NPU, fp16 codec on the NPU (`w4all.env`) | 284 ms | 0.47x | working; audio checked without the codec on the NPU (`w4full.env`, WER 14.4%) |
-| plus the codec on its own threads and 8-bit codec MLPs (`w4pipe.env`) | **211 ms** | **0.63x** | working; WER 20.2% over 12 runs (short replies wrong, long ones match) |
+| plus the codec on its own threads and 8-bit codec MLPs (`w4pipe.env`) | **200 ms** | **0.67x** | working; WER 20.2% over 12 runs (short replies wrong, long ones match). 211 ms before the single-thread activation preparation of 2026-12-23 |
 | Target | 133 ms | 1.0x | not reached |
 
 Decision (user, 2026-12-22): go for 1.0x, knowing the expected landing was 0.85-0.95x with no margin. That
-expectation was too optimistic: the measured landing is 0.63x, and the route tops out there (see
-[Step 4](#step-4-of-the-real-time-path-the-10x-attempt-2026-12-22---063x)).
+expectation was too optimistic: the measured landing is 0.67x. The limit is the board's memory bandwidth, shown
+directly in [Step 5](#step-5-what-the-limit-is-2026-12-23---memory-bandwidth).
 
 State of the plan:
 
@@ -28,9 +28,9 @@ State of the plan:
 | 1b | Smaller logits vocabulary (`HARU_VOCAB=corpus:`) | done: model stage 147 to 136 ms |
 | 2 | Digit pipelines' activation preparation on the OpenMP team | done: model stage 136 to 129 ms, bit-identical |
 | 3 | The codec on its own threads (`HARU_PIPELINE=1`) | done: step 284 to 211 ms |
-| 4 | Shorter text-model chain (shared-sign activation reuse, fewer NPU calls) | not started; worth about 10-15 ms, needs a 6.5 h GPTQ rerun |
-| 5 | Settle quality (larger evaluation, more calibration data, 8-bit codec decision) | not started |
-| 6 | Hand-written int8 kernel so that the codec MLPs leave the NPU | idea only; estimated 170-180 ms a step (about 0.75x) |
+| 4 | Shorter text-model chain | done: activation preparation on one thread with NEON, step 211 to 200 ms, bit-identical. Sharing one preparation between matrices with the same input is no longer worth a GPTQ rerun (about 1 ms left to gain) |
+| 5 | Settle quality (larger evaluation) | running: 48 runs (`w4pipe` and `w4full`, seeds 4-9), results in `~/haru/tests/e2e/results-big.tsv` |
+| 6 | The codec MLPs off the NPU, on an int8 CPU kernel (`RKNPU_CPU_NAMES`) | done: bit-identical to the NPU's result, 39 GMAC/s on one core; the step does not change (197-201 ms), because the NPU was not what the codec and the text model compete for |
 
 ## Result
 
@@ -333,6 +333,8 @@ fp16 codec on the CPU gave 14.4%). 12 runs do not separate 14%, 20% and 23%.
 
 ### Why it stops at 0.63x
 
+(As understood on 2026-12-22. Step 5 corrects it: the first two points are not the cause, the third is.)
+
 Every resource is at or over its budget at the same time.
 
 - **The NPU does one thing at a time.** Text model and head use 86 ms of NPU run time a frame and the codec MLPs 40
@@ -355,6 +357,74 @@ So overlap bought 73 ms where the codec's 140 ms were hoped for.
 - Neither reaches 133 ms. Real time on this board would need a smaller model: about 60% of today's text-model
   bytes per frame, which no 4-bit format on this NPU gives.
 
+## Step 5: what the limit is (2026-12-23) - memory bandwidth
+
+### Profiles that were missing
+
+`RKNPU_PROFILE=1` now prints a table by weight name: calls, and the time before, inside and after the NPU call
+(`patch_prof_names.py`, `_stages`, `_after`, `_domain`, `_threads`; `RKNPU_PROFILE_AFTER=4` leaves out the warm-up,
+`RKNPU_PROFILE_SHAPES=1` adds the shapes). `GGML_OP_PROF=2` adds shapes to the CPU profile (`patch_prof_shapes.py`).
+
+Sequential `w4all-c8.env`, per step:
+
+| Part | Before the call | NPU call | After |
+|---|---|---|---|
+| Text model, 208 products | 17.7 ms | 68.5 ms | 0 |
+| Head, 17 products | 0.4 ms | 12.1 ms | 0 |
+| Codec decoder, 52 products | 8.6 ms | 19.9 ms | 3.8 ms |
+| Codec encoder, 50 products | 7.7 ms | 18.8 ms | 3.5 ms |
+
+The text model's 68.5 ms is its 1.9 GB of 4-bit weights at 29 GB/s: bound by memory, not by the NPU's arithmetic.
+Half of the codec's NPU time is its bottleneck stage (2048x8192 matrices on one row, 268 MB a side per frame); the
+rest is small matrices on 40 to 3,200 rows, where the job is all hand-over.
+
+### What was changed
+
+| Change | Sequential | Pipelined | Result |
+|---|---|---|---|
+| Digit activation preparation on the calling thread with NEON, the rotation computed once for a matrix with two K segments (`patch_digits_serial.py`, default on, `RKNPU_DIGIT_SERIAL=0` for the team) | 131 to 131 ms model stage: the time moves into the NPU call | 212 to 200 ms | kept; teacher-forced numbers identical to the digit |
+| `OMP_WAIT_POLICY=active` / `passive`, `GOMP_SPINCOUNT` | 137-144 ms model stage | not better | not used |
+| `RKNPU_DISPATCH_POOL=1` (NPU calls from pool threads) | 122 ms model stage, codec +4 ms a side | 199 ms | not used |
+| `RKNPU_NAME_DOMAINS=head.=1` (`patch_name_domains.py`): the head in the second IOMMU domain, so that the encoder's weights share the text model's | no change | 202-205 ms against 213 ms with the codec forced into the other domain | available, not in the configuration: the effect is within the run-to-run spread |
+| Codec stages with 200 rows or more on the CPU in fp16 (`w4pipe-big3.env`) | - | model stage 168 ms, but the codec threads need 195 ms a frame | superseded by the next line |
+| `RKNPU_CPU_NAMES` (`patch_cpu_w8a8.py`): W8A8 products of the named weights on the CPU with SDOT, with the NPU path's own arithmetic (same rotated int8 weights, same rounding, exact int32 sums, same de-quantization) | 268 to 255 ms | 197-201 ms with all of the codec on the CPU, the same as with it on the NPU | kept as an option (`w4final.env`); bit-identical |
+| Core placement: text model pinned to 2 or 3 big cores, codec threads on the others or on the little cores (`SPEECH_THREADS`, `HARU_CODEC_CORES`) | - | 186-202 ms | not used: the best case (186 ms) depends on which cores the scheduler gives the codec |
+
+### The experiment that explains it
+
+With the codec entirely on the CPU and its threads on the little cores, the text model has the NPU and the four
+big cores to itself, and its stage still takes 189 ms against 130 ms alone. What is left to share is memory.
+Tested directly, sequential configuration, model stage:
+
+| Beside the conversation | Model stage |
+|---|---|
+| nothing | 128 ms |
+| a loop that only computes, on a little core | 130-132 ms |
+| one `dd if=/dev/zero of=/dev/null bs=64M` (a memory copy) on a little core | 158 ms |
+| two of them | 184 ms |
+
+One memory stream on a slow core costs the text model 23%. The NPU's weight reads already fill the memory bus, and
+every byte another thread moves is taken from them. That is why overlapping the codec with the text model gains
+little whichever device or core runs the codec, and why the step of the pipelined configurations is the same
+200 ms in every arrangement: it is the frame's bytes divided by the bus.
+
+Per frame the board moves about 1.9 GB of text-model weights, 0.36 GB for the head, 0.54 GB for the codec's
+bottleneck stage, about 0.16 GB for the logits, and the tensors of the DeltaNet state and the codec's CPU operations
+(not measured; several hundred MB).
+
+### What could still be gained, and what cannot
+
+Each of these removes bytes; none is started.
+
+- Codec bottleneck stage at 4 bits (needs captures of the codec's activations and a GPTQ run for 32 matrices):
+  -0.27 GB a frame.
+- Head at 4 bits (GPTQ; the head is the part most sensitive to error): -0.18 GB.
+- A smaller logits vocabulary (30k): -0.08 GB. The DeltaNet state updated in place instead of copied: about -0.1 GB.
+
+Together about 0.6 GB of roughly 4 GB: an estimated 165-175 ms a step (0.8x), for a week or more of work and new
+quality risks. Real time needs about a third fewer bytes, which means a smaller text model: at 4 bits its weights
+alone take 66 ms of the 133 ms on an idle bus, and the bus is not idle.
+
 ## What is on the board
 
 - `~/haru/speech.cpp`: speech.cpp d3eba60 with the patches applied, built in `build/` (`speech`, `haru-timing`).
@@ -363,8 +433,10 @@ So overlap bought 73 ms where the codec's 140 ms were hoped for.
 - `~/haru/tests`: test questions, replies and logs. `tests/ref.bin` is the CPU reference the accuracy check forces on.
 - `~/haru/w4-gptq`: the GPTQ 4-bit codes of the text model (208 files, 1.7 GB); `~/haru/vocab/en-words.txt` and its
   `.haru-vocab` cache: the logits vocabulary.
-- `~/haru/w4pipe.env`: the fastest configuration (211 ms). Run it with
-  `./run.sh out $(grep -v '^#' w4pipe.env)` (writes `tests/out.wav`).
+- `~/haru/w4pipe.env`: the fastest configuration (200 ms). Run it with
+  `( set -a; . ./w4pipe.env; set +a; ./run.sh out )` (writes `tests/out.wav`). The file's values are quoted, so it must
+  be sourced; `env $(cat w4pipe.env)` passes the quotes on and silently runs everything on the CPU.
+- `~/haru/w4final.env`: the same with every codec MLP on the CPU int8 kernel (the codec does not use the NPU).
 - The board's disk is 93% full (4.5 GB free).
 - Removed to make room: the two Ternary-Bonsai-2-27B GGUF files in `~/bonsai2/models` (13 GB).
 - `~/rk-llama.cpp-rebase` was only run (Qwen3.5-4B proxy benchmark), not changed.
@@ -374,23 +446,29 @@ Before the port, plain Qwen3.5-4B Q8_0 in the existing NPU build gave the per-to
 
 ## Conclusion
 
-Haru-4B runs on the RK3588 NPU with intelligible speech at 0.63x real time (211 ms a step): 4-bit GPTQ weights for
+Haru-4B runs on the RK3588 NPU with intelligible speech at 0.67x real time (200 ms a step): 4-bit GPTQ weights for
 the text model, 8-bit head and codec MLPs, a 60k-token logits vocabulary and the codec on its own threads. That is
-2.9 times the stock CPU speed. Live conversation needs 1.0x and is out of reach for this model on this board: the
-NPU alone is busy 126 ms of each 133 ms frame, and the CPU cores and the memory bus are full beside it. About 0.75x
-is the most the remaining ideas could give.
+3 times the stock CPU speed. Live conversation needs 1.0x and is out of reach for this model on this board. The
+limit is the memory bus: the NPU's weight reads fill it, and CPU work beside them slows them down in proportion to
+the bytes it moves (Step 5). About 0.8x is the most the remaining ideas could give.
 
 The earlier finding that the model "does not survive 4-bit" holds for plain rounding and for the Q4_K file; GPTQ
 codes with 8-bit activations (12-bit for the FFN inputs of layers 0-3) do work.
+
+Independently of quantization, the model's answers to the four test questions are weak: on the CPU reference it
+gives an answer that fits the question in about 3 of 12 runs and a greeting or nothing in the others
+(`scripts/e2e2-results.tsv`). The audio check measures whether the speech says the text, not whether the text is
+a good answer.
 
 For live speech on this board the models that fit are Gemma-4 E4B (audio input, NPU) and LFM3-Audio/Omni-2B.
 
 ## Not done
 
-- Plan items 4, 5 and 6 of [Status and plan](#status-and-plan-2026-12-22).
+- The byte reductions listed at the end of Step 5.
 - A listening test by a person, and any language other than English (calibration set and logits vocabulary are
   mostly English).
 - The short-reply defect in the audio check ("Hello, hello," transcribed as "Red.") is not explained.
 - `HARU_PIPELINE` in a live microphone session: it was measured with `haru-timing` and the file-driven `speech`
   runs only.
-- Nothing is committed: the board's `~/haru/speech.cpp` tree is the source of truth, and `patches/` holds its diffs.
+- The board's `~/haru/speech.cpp` tree is the source of truth; `patches/` holds its diffs against speech.cpp d3eba60,
+  ggml 2e03212 and this repository's `ggml/src/ggml-rknpu2`. The `patch_*.py` scripts are the same changes one by one.
