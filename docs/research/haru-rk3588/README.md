@@ -421,11 +421,10 @@ Four questions, seeds 4 to 9, text against the transcript of the audio (`scripts
 | `w4pipe` (8-bit codec MLPs, codec threads) | 24 | 215 | 28.4% | 10 | 4 |
 | `w4full` (fp16 codec on the CPU, sequential) | 24 | 207 | 23.7% | 15 | 4 |
 
-With the first 12 runs the 8-bit codec stands at 26% over 36 runs and the fp16 codec nearer 20%. The 8-bit codec
-MLPs cost some intelligibility, about 5 points of WER, and neither is clean: both have replies that come out as
-other words entirely, mostly short ones and the name "Haru". The 8-bit NPU configuration of 2026-12-20 measured
-16.5% and the CPU reference was not better than that on short replies, so part of this is the model and the ASR
-model on one-second clips; the rest is the 4-bit text model and the 8-bit codec. Nobody has listened to the files
+The first 12 runs (seeds 1-3) gave 20.2% and 14.4%, so the fp16 codec is ahead by about 5 points in both sets:
+the 8-bit codec MLPs cost some intelligibility. Neither is clean. Both have replies that come out as other words
+entirely, mostly short ones and the name "Haru"; how much of that is the 4-bit text model, the codec, or the ASR
+model on one-second clips is not separated. Nobody has listened to the files
 (`~/haru/tests/e2e/*-s[4-9].wav`).
 
 ### What could still be gained, and what cannot
