@@ -1,0 +1,364 @@
+diff --color -ruN ggml-rknpu2/ggml-rknpu2.cpp haru/ggml-rknpu2/ggml-rknpu2.cpp
+--- ggml-rknpu2/ggml-rknpu2.cpp	2026-12-02 14:57:39.226902092 +0000
++++ haru/ggml-rknpu2/ggml-rknpu2.cpp	2026-12-22 14:47:12.293430039 +0000
+@@ -2275,6 +2275,7 @@
+     if (!w->buffer || strcmp(ggml_backend_buft_name(ggml_backend_buffer_get_type(w->buffer)), "RKNPU") != 0) return false;
+     const auto* p = config.resolve_op_support(w);
+     if (!p || !p->use_hadamard || !rknpu2_calibration::per_channel_b_scales()) return false;
++    if (p->a_digits > 1) return false;   // digit rows are handled by the generic path only
+     if (p->npu_type_a != rknpu2_configuration::NPU_TYPE_INT4 || p->npu_type_c != rknpu2_configuration::NPU_TYPE_INT16 ||
+         p->ac_layout != RKNN_MM_LAYOUT_NATIVE ||
+         (p->npu_type_b != rknpu2_configuration::NPU_TYPE_INT4 && p->npu_type_b != rknpu2_configuration::NPU_TYPE_INT8)) return false;
+@@ -3430,6 +3431,10 @@
+         const auto* pipeline = config.resolve_op_support(src0);
+         if (!pipeline) continue;
+ 
++        // Digit rows (W4A8 / W4A12): activation row m is rows m * a_digits + d of the product, d the power of 16
++        const int a_digits = std::max(1, pipeline->a_digits);
++        M_op *= a_digits;
++
+         // Initializing Hadamard Transform Logic. Block-diagonal FWHT keeps
+         // K_op == K (no zero-padding: on non-power-of-two models the legacy
+         // padding inflated every NPU weight read ~1.5-1.6x - see
+@@ -3508,7 +3513,7 @@
+         // instead of accumulating, so its M x N output is not zeroed here
+         // (a serial memset on the main thread, ~8% of pp512). Same
+         // conditions as `pipelined` there.
+-        const bool pipelined_node = rknpu_pipeline_enabled() && nbatch == 1 && M > 256 &&
++        const bool pipelined_node = rknpu_pipeline_enabled() && nbatch == 1 && M > 256 && a_digits == 1 &&
+             pipeline->npu_type_a == rknpu2_configuration::NPU_TYPE_INT4 &&
+             pipeline->npu_type_c == rknpu2_configuration::NPU_TYPE_INT16 &&
+             pipeline->ac_layout == RKNN_MM_LAYOUT_NATIVE &&
+@@ -4116,7 +4121,7 @@
+                     // chunk edges sit on the kernels' vector boundaries
+                     // (test_prep_split in test-rknpu2-prep-kernels.cpp).
+                     static const bool prep_serial = std::getenv("RKNPU_DISPATCH_POOL") != nullptr;
+-                    const bool prep_on_team = M == 1 && n_omp > 1 && n_omp <= 64 && !prep_serial &&
++                    const bool prep_on_team = M == 1 && n_omp > 1 && n_omp <= 64 && !prep_serial && a_digits == 1 &&
+                                               pipeline->npu_type_a == rknpu2_configuration::NPU_TYPE_INT4 && a_native;
+                     if (prep_on_team) {
+                         const float* src_row = x;
+@@ -4166,10 +4171,78 @@
+                                                   a_geom.m_stride, a_geom.outer, a_geom.sub / 2);
+                     }
+ 
++                    // The same for the digit pipelines (W4A8 / W4A12): after the rotation and the amax, each
++                    // thread quantizes its chunks and splits them into the digit rows
++                    const bool digit_prep_on_team = M == 1 && n_omp > 1 && n_omp <= 64 && !prep_serial && a_digits > 1 &&
++                                                    pipeline->npu_type_a == rknpu2_configuration::NPU_TYPE_INT4 && a_native;
++                    if (digit_prep_on_team) {
++                        const float* src_row = x;
++                        static thread_local std::vector<float> signed_row, full_row;
++                        static thread_local std::vector<uint8_t> digit_rows;
++                        if (is_hadamard) {
++                            if (signed_row.size() < (size_t)K) signed_row.resize((size_t)K);
++                            if (full_row.size() < (size_t)K_op) full_row.resize((size_t)K_op);
++                        }
++                        const size_t row_bytes = (size_t)K_seg_op / 2;
++                        if (digit_rows.size() < row_bytes * a_digits) digit_rows.resize(row_bytes * a_digits);
++                        float* const signed_p = signed_row.data();
++                        float* const full_p = full_row.data();
++                        uint8_t* const digits_p = digit_rows.data();
++                        float amax_part[64];
++                        float iscale = 0.0f;
++                        const int a_max = a_digits == 2 ? 119 : 1911;
++                        const int block = is_hadamard ? rknpu2_calibration::hadamard_block_len(K) : 1;
++                        const int n_blocks = is_hadamard ? K_op / block : 0;
++                        const int CH = 64;
++                        const int n_chunks = (K_seg_op + CH - 1) / CH;
++                        #pragma omp parallel num_threads(n_omp)
++                        {
++                            const int t = omp_get_thread_num();
++                            const int T = omp_get_num_threads();
++                            if (is_hadamard) {
++                                for (int b = t; b < n_blocks; b += T) {
++                                    const int off = b * block;
++                                    const int lim = std::min(off + block, K);
++                                    if (lim > off) {
++                                        rknpu2_quantization::mul_fp32(signed_p + off, src_row + off, s_vec.data() + off, lim - off);
++                                    }
++                                    rknpu2_calibration::hadamard_transform_block(full_p, signed_p, K, K_op, b);
++                                }
++                                #pragma omp barrier
++                            }
++                            const float* ready = (is_hadamard ? full_p : src_row) + k_seg.offset_k;
++                            const int e0 = (n_chunks * t / T) * CH;
++                            const int e1 = std::min((n_chunks * (t + 1) / T) * CH, K_seg_op);
++                            amax_part[t] = e1 > e0 ? rknpu2_quantization::amax_fp32(ready + e0, e1 - e0) : 0.0f;
++                            #pragma omp barrier
++                            #pragma omp single
++                            {
++                                float mx = 0.0f;
++                                for (int i = 0; i < T; ++i) mx = std::max(mx, amax_part[i]);
++                                scales_A[0] = mx / (float)a_max;
++                                iscale = mx > 0.0f ? (float)a_max / mx : 0.0f;
++                            }
++                            for (int k = e0; k < e1; k += 2) {
++                                int32_t v0 = std::max(-a_max, std::min(a_max, (int32_t)lrintf(ready[k] * iscale)));
++                                int32_t v1 = std::max(-a_max, std::min(a_max, (int32_t)lrintf(ready[k + 1] * iscale)));
++                                for (int dg = 0; dg < a_digits; ++dg) {
++                                    const int32_t lo0 = ((v0 + 8) & 15) - 8, lo1 = ((v1 + 8) & 15) - 8;
++                                    v0 = (v0 - lo0) >> 4;
++                                    v1 = (v1 - lo1) >> 4;
++                                    digits_p[(size_t)dg * row_bytes + k / 2] = (uint8_t)((lo0 & 0x0F) | ((lo1 & 0x0F) << 4));
++                                }
++                            }
++                        }
++                        for (int dg = 0; dg < a_digits; ++dg) {
++                            rknpu2_native_scatter_row((uint8_t*)dst_base, digits_p + (size_t)dg * row_bytes, dg,
++                                                      a_geom.m_stride, a_geom.outer, a_geom.sub / 2);
++                        }
++                    }
++
+                     // if(M > 1): at decode a single row costs a few us of NEON;
+                     // forming a team per node is what libgomp punishes (#3)
+                     #pragma omp parallel for if(M > 1) num_threads(n_omp)
+-                    for (int m = 0; m < (prep_on_team ? 0 : M); ++m) {
++                    for (int m = 0; m < ((prep_on_team || digit_prep_on_team) ? 0 : M); ++m) {
+                         const float* src_row = x + (size_t)m * row_stride;
+                         // Per-thread scratch that only grows: a fresh vector
+                         // per row per node was a heap allocation plus a zero
+@@ -4213,6 +4286,33 @@
+                                 rknpu2_quantization::quantize_fp32_to_int8(ready_row, dst_row, K_seg_op, scales_A[m]);
+                             }
+                         }
++                        else if (pipeline->npu_type_a == rknpu2_configuration::NPU_TYPE_INT4 && a_digits > 1) {
++                            // The row as integers of a_digits base-16 digits in [-8, 7]: 16 hi + lo spans
++                            // [-136, 119], and three digits [-2184, 1911]; the symmetric part is used.
++                            GGML_ASSERT(a_native && "RKNPU2: digit rows need the native A layout");
++                            const int a_max = a_digits == 2 ? 119 : 1911;
++                            const float amax = rknpu2_quantization::amax_fp32(ready_row, K_seg_op);
++                            scales_A[m] = amax / (float)a_max;
++                            const float iscale = amax > 0.0f ? (float)a_max / amax : 0.0f;
++                            static thread_local std::vector<int32_t> digit_vals;
++                            grow(digit_vals, (size_t)K_seg_op);
++                            grow(packed_row, (size_t)K_seg_op / 2);
++                            int32_t* v = digit_vals.data();
++                            for (int k = 0; k < K_seg_op; ++k) {
++                                v[k] = std::max(-a_max, std::min(a_max, (int32_t)lrintf(ready_row[k] * iscale)));
++                            }
++                            for (int dg = 0; dg < a_digits; ++dg) {
++                                uint8_t* pr = packed_row.data();
++                                for (int k = 0; k < K_seg_op; k += 2) {
++                                    const int32_t lo0 = ((v[k] + 8) & 15) - 8, lo1 = ((v[k + 1] + 8) & 15) - 8;
++                                    v[k] = (v[k] - lo0) >> 4;
++                                    v[k + 1] = (v[k + 1] - lo1) >> 4;
++                                    pr[k / 2] = (uint8_t)((lo0 & 0x0F) | ((lo1 & 0x0F) << 4));
++                                }
++                                rknpu2_native_scatter_row((uint8_t*)dst_base, pr, m * a_digits + dg,
++                                                          a_geom.m_stride, a_geom.outer, a_geom.sub / 2);
++                            }
++                        }
+                         else if (pipeline->npu_type_a == rknpu2_configuration::NPU_TYPE_INT4) {
+                             // clip < 1 saturates the far tail for finer steps
+                             // on the mass (RKNPU_A_CLIP, decode research #3d)
+@@ -4335,11 +4435,16 @@
+                                 const float common = scales_A[m] / hadamard_divisor;
+                                 const float* chan = scales_B_grid->data() + k_idx * (size_t)N + N_offset;
+                                 if (c_native[idx]) {
+-                                    rknpu2_quantization::dequant_acc_int16_tiled_perchan(
+-                                        dst_ptr, (const int16_t*)mem_C_segments[idx]->virt_addr,
+-                                        m, c_geoms[idx].m_stride, c_geoms[idx].outer, c_geoms[idx].sub,
+-                                        N_segment, common, chan);
++                                    // digit row d of row m weighs 16^d
++                                    float digit_common = common;
++                                    for (int dg = 0; dg < a_digits; ++dg, digit_common *= 16.0f) {
++                                        rknpu2_quantization::dequant_acc_int16_tiled_perchan(
++                                            dst_ptr, (const int16_t*)mem_C_segments[idx]->virt_addr,
++                                            m * a_digits + dg, c_geoms[idx].m_stride, c_geoms[idx].outer, c_geoms[idx].sub,
++                                            N_segment, digit_common, chan);
++                                    }
+                                 } else {
++                                    GGML_ASSERT(a_digits == 1 && "RKNPU2: digit rows need the native C layout");
+                                     const int16_t* src_ptr = (const int16_t*)mem_C_segments[idx]->virt_addr + (size_t)m * N_segment;
+                                     rknpu2_quantization::dequant_acc_int16_to_fp32_perchan(dst_ptr, src_ptr, N_segment, common, chan);
+                                 }
+@@ -4406,7 +4511,7 @@
+                     // four rows per tile, so the tiled C is read sequentially
+                     // (dequant_acc_int16_tiled_perchan_rows; element-exact vs
+                     // dequant_seg, test_dequant_tiled_rows)
+-                    bool rows_path = M > 1 && pipeline->npu_type_c == rknpu2_configuration::NPU_TYPE_INT16 && b_per_channel;
++                    bool rows_path = M > 1 && a_digits == 1 && pipeline->npu_type_c == rknpu2_configuration::NPU_TYPE_INT16 && b_per_channel;
+                     for (size_t idx = 0; idx < num_active_segments && rows_path; idx++) {
+                         rows_path = c_native[idx] != 0;
+                     }
+@@ -4835,6 +4940,20 @@
+                                 rknpu_w4_sign_seed(tensor->name, K_op, rknpu_shared_signs()),
+                                 rknpu_w4_codes_dir() ? rknpu_w4_data_hash(data, ggml_nbytes(tensor)) : 0,
+                                 k_segments, w4_h, w4_scales, w4_codes);
++        // RKNPU_W4_CODES_SIM=1 (research): an INT8 Hadamard pipeline takes its weights from the W4 codes too, as
++        // code x scale packed to int8, which computes 4-bit weights with this pipeline's 8-bit activations. The
++        // codes' scale chunks may then be finer than the backend's K segments.
++        static const bool w4_sim = std::getenv("RKNPU_W4_CODES_SIM") != nullptr && std::atoi(std::getenv("RKNPU_W4_CODES_SIM")) != 0;
++        bool w4_sim_used = false;
++        if (!w4_codes_used && w4_sim && b_int8 && per_channel && pipeline->use_hadamard && rknpu_w4_codes_dir() && tensor->name[0] != '\0' &&
++            rknpu_w4_read(std::string(rknpu_w4_codes_dir()) + "/" + tensor->name + ".w4", w4_h, w4_scales, w4_codes)) {
++            const char* bad = w4_h.K != K ? "K" : w4_h.K_op != K_op ? "K_op" : w4_h.N != N ? "N" :
++                              w4_h.hb != rknpu2_calibration::hadamard_block_len(K) ? "Hadamard block" :
++                              w4_h.seed != rknpu_w4_sign_seed(tensor->name, K_op, rknpu_shared_signs()) ? "sign seed" :
++                              w4_h.data_hash != rknpu_w4_data_hash(data, ggml_nbytes(tensor)) ? "weights hash" : nullptr;
++            if (bad) fprintf(stderr, "RKNPU2: W4 codes for %s ignored (%s mismatch)\n", tensor->name, bad);
++            else w4_codes_used = w4_sim_used = true;
++        }
+         if (w4_codes_used) {
+             // Second check, after the exact weights hash: 8 rows of this weight, rotated as the rounding path
+             // does, must correlate with codes * scale at >= 0.95 (measured: a tensor's own codes, RTN or GPTQ,
+@@ -4881,9 +5000,68 @@
+                 // Dequantizing the block (not needed when precomputed codes replace the rounding)
+                 if (!w4_codes_used) {
+                     dequantize_tensor_segment(seg_fp32, tensor, ctx, data, K, N, K_op, k_seg, n_seg, pipeline->use_hadamard);
++                    // RKNPU_W_SIM_BITS=<n> (research): round the (rotated) weights to an n-bit grid before the pipeline's
++                    // own packing, one scale per output channel per RKNPU_W_SIM_KSEG inputs (default: the whole row), to
++                    // measure what n-bit weights cost with this pipeline's activations. RKNPU_W_SIM_ONLY=<substr>[,...]
++                    // limits it to weights whose name contains one of the substrings; RKNPU_W_SIM_SKIP excludes some.
++                    static const int sim_bits = std::getenv("RKNPU_W_SIM_BITS") ? std::atoi(std::getenv("RKNPU_W_SIM_BITS")) : 0;
++                    static const int sim_kseg = std::getenv("RKNPU_W_SIM_KSEG") ? std::atoi(std::getenv("RKNPU_W_SIM_KSEG")) : 0;
++                    static const std::string sim_only = std::getenv("RKNPU_W_SIM_ONLY") ? std::getenv("RKNPU_W_SIM_ONLY") : "";
++                    static const std::string sim_skip = std::getenv("RKNPU_W_SIM_SKIP") ? std::getenv("RKNPU_W_SIM_SKIP") : "";
++                    auto name_in = [&](const std::string& list) {
++                        size_t at = 0;
++                        while (at <= list.size()) {
++                            const size_t comma = list.find(',', at);
++                            const std::string sub = list.substr(at, comma == std::string::npos ? std::string::npos : comma - at);
++                            if (!sub.empty() && std::strstr(tensor->name, sub.c_str()) != nullptr) return true;
++                            if (comma == std::string::npos) break;
++                            at = comma + 1;
++                        }
++                        return false;
++                    };
++                    if (sim_bits >= 2 && sim_bits < 8 && (sim_only.empty() || name_in(sim_only)) && !(!sim_skip.empty() && name_in(sim_skip))) {
++                        const float levels = (float)((1 << (sim_bits - 1)) - 1);
++                        const int chunk = sim_kseg > 0 ? sim_kseg : k_seg.size_k;
++                        #pragma omp parallel for
++                        for (int i = 0; i < n_seg.size_n; ++i) {
++                            float* row = seg_fp32.data() + (size_t)i * k_seg.size_k;
++                            for (int k0 = 0; k0 < k_seg.size_k; k0 += chunk) {
++                                const int len = std::min(chunk, k_seg.size_k - k0);
++                                float amax = 0.0f;
++                                for (int k = 0; k < len; ++k) amax = std::max(amax, std::abs(row[k0 + k]));
++                                if (amax == 0.0f) continue;
++                                const float scale = amax / levels;
++                                for (int k = 0; k < len; ++k) {
++                                    const float q = std::nearbyint(row[k0 + k] / scale);
++                                    row[k0 + k] = std::max(-levels, std::min(levels, q)) * scale;
++                                }
++                            }
++                        }
++                    }
+                 }
+ 
+-                if (w4_codes_used) {
++                if (w4_codes_used && w4_sim_used) {
++                    const size_t row_bytes = (size_t)k_seg.size_k;
++                    seg_npu.resize((size_t)n_seg.size_n * row_bytes);
++                    #pragma omp parallel for
++                    for (int i = 0; i < n_seg.size_n; ++i) {
++                        int8_t* out_row = (int8_t*)seg_npu.data() + (size_t)i * row_bytes;
++                        const int global_n = n_seg.offset_n + i;
++                        if (global_n >= N) { memset(out_row, 0, row_bytes); continue; }
++                        std::vector<float> row((size_t)k_seg.size_k);
++                        for (int k = 0; k < k_seg.size_k; ++k) {
++                            const int ka = k_seg.offset_k + k;
++                            const uint8_t byte = w4_codes[(size_t)global_n * (K_op / 2) + ka / 2];
++                            const int code = (int8_t)((ka % 2 ? byte : byte << 4) & 0xF0) >> 4;
++                            const size_t chunk = w4_h.kseg > 0 ? (size_t)(ka / w4_h.kseg) : 0;
++                            row[k] = code * w4_scales[chunk * N + global_n];
++                        }
++                        const float amax = rknpu2_quantization::amax_fp32(row.data(), k_seg.size_k);
++                        const float row_scale = (amax == 0.0f) ? 1.0f : amax / 127.0f;
++                        rknpu2_quantization::quantize_fp32_to_int8(row.data(), out_row, k_seg.size_k, row_scale);
++                        tensor_block_scales[k_idx * (size_t)N + global_n] = row_scale;
++                    }
++                } else if (w4_codes_used) {
+                     const size_t row_bytes = (size_t)k_seg.size_k / 2;
+                     seg_npu.resize((size_t)n_seg.size_n * row_bytes);
+                     for (int i = 0; i < n_seg.size_n; ++i) {
+diff --color -ruN ggml-rknpu2/rknpu2-configuration.cpp haru/ggml-rknpu2/rknpu2-configuration.cpp
+--- ggml-rknpu2/rknpu2-configuration.cpp	2026-12-03 12:47:46.500399085 +0000
++++ haru/ggml-rknpu2/rknpu2-configuration.cpp	2026-12-22 14:47:12.278429850 +0000
+@@ -109,6 +109,24 @@
+     return list;
+ }
+ 
++// RKNPU_NAME_PIPELINES=<substr>=<pipeline>[,<substr>=<pipeline>...] - per-name pipelines: a weight whose name
++// contains a substring runs on that pipeline (the first match wins; an unknown pipeline name, such as CPU, keeps
++// the weight off the NPU); all others keep their usual pipeline
++static const std::vector<std::pair<std::string, std::string>>& name_pipelines() {
++    static const std::vector<std::pair<std::string, std::string>> list = []() {
++        std::vector<std::pair<std::string, std::string>> v;
++        const char* env = std::getenv("RKNPU_NAME_PIPELINES");
++        if (env != nullptr) {
++            for (const auto& item : split_string(env, ',')) {
++                const size_t eq = item.find('=');
++                if (eq != std::string::npos) v.emplace_back(item.substr(0, eq), item.substr(eq + 1));
++            }
++        }
++        return v;
++    }();
++    return list;
++}
++
+ const Rknpu2HardwarePipeline* Rknpu2DeviceConfig::resolve_op_support(const struct ggml_tensor* w_tensor) const {
+     if (!w_tensor) return nullptr;
+ 
+@@ -163,6 +181,12 @@
+     }
+ 
+     if (w_tensor->name[0] != '\0') {
++        for (const auto& np : name_pipelines()) {
++            if (std::strstr(w_tensor->name, np.first.c_str()) != nullptr) return find_pipeline(np.second);
++        }
++    }
++
++    if (w_tensor->name[0] != '\0') {
+         for (const auto& sub : w8a8_name_substrings()) {
+             if (std::strstr(w_tensor->name, sub.c_str()) != nullptr) return find_pipeline("W8A8_STANDARD");
+         }
+@@ -304,6 +328,32 @@
+             /* .effective_k   = */ w4a4_kseg,
+             /* .use_hadamard  = */ true,
+             /* .ac_layout     = */ w4a4_ac_layout
++        },
++        {
++            /* .pipeline_name = */ "W4A8_HADAMARD",
++            /* .npu_type_a    = */ NPU_TYPE_INT4,
++            /* .npu_type_b    = */ NPU_TYPE_INT4,
++            /* .npu_type_c    = */ NPU_TYPE_INT16,
++            /* .mm_type       = */ RKNN_INT4_MM_INT4_TO_INT16,
++            /* .k_align       = */ 32,
++            /* .n_align       = */ 64,
++            /* .effective_k   = */ w4a4_kseg,
++            /* .use_hadamard  = */ true,
++            /* .ac_layout     = */ RKNN_MM_LAYOUT_NATIVE,
++            /* .a_digits      = */ 2
++        },
++        {
++            /* .pipeline_name = */ "W4A12_HADAMARD",
++            /* .npu_type_a    = */ NPU_TYPE_INT4,
++            /* .npu_type_b    = */ NPU_TYPE_INT4,
++            /* .npu_type_c    = */ NPU_TYPE_INT16,
++            /* .mm_type       = */ RKNN_INT4_MM_INT4_TO_INT16,
++            /* .k_align       = */ 32,
++            /* .n_align       = */ 64,
++            /* .effective_k   = */ w4a4_kseg,
++            /* .use_hadamard  = */ true,
++            /* .ac_layout     = */ RKNN_MM_LAYOUT_NATIVE,
++            /* .a_digits      = */ 3
+         }
+     };
+ 
+diff --color -ruN ggml-rknpu2/rknpu2-configuration.h haru/ggml-rknpu2/rknpu2-configuration.h
+--- ggml-rknpu2/rknpu2-configuration.h	2026-11-30 12:04:55.535261964 +0000
++++ haru/ggml-rknpu2/rknpu2-configuration.h	2026-12-22 14:47:12.268429724 +0000
+@@ -78,6 +78,11 @@
+     // repacking, which costs ~80x for INT4 (see
+     // docs/backend/RKNPU2-int4-research.md). B is always NATIVE.
+     rknn_matmul_layout ac_layout;
++
++    // Rows of base-16 digits an activation row is sent as (INT4 activations only): 1 is plain 4-bit
++    // activations; 2 and 3 give 8- and 12-bit activations from the same INT4 x INT4 product, whose time does
++    // not depend on the row count at decode (measured: 0.42 ms for 1 to 8 rows of a 2560 x 9216 weight).
++    int a_digits = 1;
+ };
+ 
+ /**

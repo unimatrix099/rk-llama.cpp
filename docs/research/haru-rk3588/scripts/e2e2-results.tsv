@@ -1,0 +1,48 @@
+cpu	q1	1	 Yes.  	Yes.
+cpu	q1	2	 This is a delicious  and it's ready to eat.  	This is a thesis, and it's ready to audit.
+cpu	q1	3	 Hello,  this is Haru. May, how may I help you?  	Would you act like a lion? Hello, this is Hammerway. How may I help you? Thank you.
+cpu	q2	1	 Yes, please turn on the kitchen lights.  Hello,  is this Haru?  	Yes, please turn on the kitchen lights. I know, is this Heru?
+cpu	q2	2	  	The.
+cpu	q2	3	 Hello,  this is Haru. May I help you.  	Would you like to learn? Hello, this is Haru. May I help you? The task.
+cpu	q3	1	  	And.
+cpu	q3	2	  	The.
+cpu	q3	3	 Hello,  This is Haru. Can I help you?  	Would you act wisely? This is Haru. Can I help you?
+cpu	q4	1	 Hi, Haru. Welcome to the store.  	Hi, Taro. Welcome, little source.
+cpu	q4	2	  	The.
+cpu	q4	3	 Hello,  this is Haru. How may I assist you?  	Would you act like a man? Hello, this is Haru. How may I assist you? Good pat.
+lm2head	q1	1	 Yes. Yes, please  take some.  	Yes, please, please, Sims.
+lm2head	q1	2	 Hello. This is Haru.  Hello, it's Haru speaking.  I'm here to help you.  	Hello, this is Hiros. Hello, it's Hiros speaking. I am here to help you.
+lm2head	q1	3	 Hello.  It's a  it's a new hot chicken sandwich.  	Hello. It's a it's a juicy hot chicken vindict.
+lm2head	q2	1	 Hello.  Hello.  Yes.  How can I help you?  	Wait. Hello. Hello. Yes. How can I help you?
+lm2head	q2	2	 Hello. This is Haru.  Yes,  I'm here to help you.  	Hello, this is Haru. Yes. I'm here to help you.
+lm2head	q2	3	 Hello.  Sure.  Let me get them for you.  	Hello. Sure. Let me get them for you.
+lm2head	q3	1	 Yes. Hello,  Haru.  	Red. Hello, and Carl.
+lm2head	q3	2	 Hello. This is Haru.  Oh, oh,  okay.  Hey, this is Haru, and I'm here to help.  	Hello, this is Haru. Oh, oh. Okay. Hey, this is Haru. I am here to.
+lm2head	q3	3	 Hello.  Timer set for ten minutes for the.  	Hello. Timer is set for 10 minutes for the mission.
+lm2head	q4	1	 Hello. I  can help you.  	Hey. Hello, I can help you.
+lm2head	q4	2	 Hello. This is Haru.  Yeah, yeah,  this is Haru's.  Yes, I can help you.  	Hello, this is Haru. Yeah, yeah, this is Haru. Yes, I get healthcare.
+lm2head	q4	3	 Hello.  Yeah, that's good.  Oh, here we go.  	Hello. Yeah, that's correct. Oh yeah, we go.
+npu2	q1	1	 This is a fruit cake.  It it ready to eat?  I'm Haru.  	This is a fruit cake. It's ready to eat. I'm sorry.
+npu2	q1	2	 Hello, I'm Haru.  How can I help you today?  	Hello, I'm Haru. How can I help you today?
+npu2	q1	3	 Hello.  It is a food.  I would be happy to help you with it.  	Hello. It is a fruit. I would be happy to help him with road.
+npu2	q2	1	 I turn on the kitchen light.  	I turn out the kitchen light.
+npu2	q2	2	 Hello, I'm Haru.  I can answer any question you have.  	Hello, I'm Peru. I can answer any question you have.
+npu2	q2	3	 Hello.  Okay, I'm ready to help.  Yes, Haru. What can I do for you today?  	Hello. Okay, I'm ready to help. Yes, really, what can I do for you today?
+npu2	q3	1	  	Print.
+npu2	q3	2	 Hello, I'm Haru.  How can I help you today?  	Hello, Ain Karoo. How can I help you today?
+npu2	q3	3	 Hello.  Ten minutes.  Okay.  Sorry about that.  	Hello. Ten minutes, Andre Kheinz. Sorry about that.
+npu2	q4	1	 Hello. Can I help you?  Haru.  	Hi. Hello, can I help you? Haru.
+npu2	q4	2	 Hello, I'm Haru.  How can I help you?  	Hello, I'm Haru. How can I help you?
+npu2	q4	3	 Hello.  Haru, please come in.  I'm sure you will like what you see.  	Hello, Taro. Please come in. I make sure you will like what you see.
+npu	q1	1	 Hello,  Haru here.  What is?  Hi.  Please wait.  	Let. Halira. What else? Han. Freeze. No.
+npu	q1	2	 Hello, Mister Haru. How can I help you?  Yes, it looks great.  	Hello, Miss Geharo. Can I help you? Yes, your looks great.
+npu	q1	3	 Hello.  Hello,  Haru.  	Nice. Hello, bonjour.
+npu	q2	1	 Hello,  Haru, please turn on the kitchen lights.  	Let our most prized herd on tigered whites.
+npu	q2	2	 Hello, Mister Haru. I'm  I'm just here to help.  	Hello, Miss Garu. I'm Mr. Handon.
+npu	q2	3	 Hello.  Good morning, Haru.  	No. So good morning, Haru.
+npu	q3	1	 Hello,  Haruh, what can I do for you?  	Our central point of focus.
+npu	q3	2	 Hello, Mister Haru. I'm here to help you.  Thank you, Haru.  	Hello, Miss Caru. I'm here to help you. Thank you, Harry.
+npu	q3	3	 Hello.  Hello, Mister. I'm Haru.  	Nerves. I thought it's similar. After having.
+npu	q4	1	 Hello,  Haru, I'm here to help you.  	Let. How abros here Tata Elpa.
+npu	q4	2	 Hello, Mister Haru. How can I help you?  Yes, I can help you with that.  	Hello, Miss Karen. Can I help you? Yes, I can help you with that.
+npu	q4	3	 Hello.  Yes, Haru.  	Nerve. Yes, I.

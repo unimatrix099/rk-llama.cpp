@@ -1,0 +1,820 @@
+diff --git a/measure/haru-timing.cpp b/measure/haru-timing.cpp
+index f2791f6..df38fc2 100644
+--- a/measure/haru-timing.cpp
++++ b/measure/haru-timing.cpp
+@@ -95,6 +95,7 @@ int main(int argc, char ** argv) {
+             const DialogueTimes before = dialogue.times();
+             std::vector<double> steps;
+             for (int64_t i = 0; i < frames; i++) {
++                if (i + 1 < frames) dialogue.set_next(user_frame(i + 1));   // HARU_PIPELINE encodes it during this step
+                 const Clock::time_point stepping = Clock::now();
+                 dialogue.step(user_frame(i), r);
+                 steps.push_back(seconds_since(stepping));
+diff --git a/src/common/backend.cpp b/src/common/backend.cpp
+index c496430..b5fd927 100644
+--- a/src/common/backend.cpp
++++ b/src/common/backend.cpp
+@@ -7,6 +7,7 @@
+ #include <limits>
+ #include <mutex>
+ #include <optional>
++#include <regex>
+ #include <set>
+ #include <stdexcept>
+ #include <string>
+@@ -274,6 +275,30 @@ ggml_backend_t init_backend(const std::string & name) {
+     return start_device(find_device(name.empty() ? "auto" : name), default_threads());
+ }
+ 
++ggml_backend_t rknpu_backend() {
++    // one for each thread: a backend's contexts and buffers serve one graph at a time (HARU_PIPELINE)
++    static thread_local ggml_backend_t backend = []() -> ggml_backend_t {
++        const char * env = std::getenv("SPEECH_RKNPU");
++        if (!env || !*env || std::string(env) == "0") return nullptr;
++        start_ggml();
++        ggml_backend_dev_t dev = ggml_backend_dev_by_name("RKNPU");
++        if (!dev) throw Error(Fault::Device, "SPEECH_RKNPU is set, and this build has no RKNPU device", "device");
++        ggml_backend_t b = ggml_backend_dev_init(dev, nullptr);
++        if (!b) throw Error(Fault::Device, "cannot start the RKNPU device", "device");
++        return b;
++    }();
++    return backend;
++}
++
++bool rknpu_takes(const std::string & name) {
++    static const std::regex pattern = [] {
++        const char * env = std::getenv("SPEECH_RKNPU");
++        const std::string text = env ? env : "";
++        return std::regex(text.empty() || text == "0" || text == "1" ? "^blk\\.[0-9]+\\.(attn_(q|k|v|gate|output)|ssm_in_(qkv|z)|ssm_out|ffn_(gate|up|down))$" : text);
++    }();
++    return rknpu_backend() && std::regex_search(name, pattern);
++}
++
+ std::string device_kind(ggml_backend_t backend) {
+     switch (ggml_backend_dev_type(ggml_backend_get_device(backend))) {
+         case GGML_BACKEND_DEVICE_TYPE_CPU: return "cpu";
+diff --git a/src/common/backend.h b/src/common/backend.h
+index 5197937..adb69ce 100644
+--- a/src/common/backend.h
++++ b/src/common/backend.h
+@@ -48,6 +48,15 @@ int max_threads();
+  */
+ ggml_backend_t init_backend(const std::string & name);
+ 
++/**
++ * The Rockchip NPU, which computes the matrix products of the weights rknpu_takes() names beside a CPU backend, or null
++ * unless SPEECH_RKNPU is set: to 1 for the text model's matrices, or to a regular expression of tensor names.
++ */
++ggml_backend_t rknpu_backend();
++
++/** Whether the NPU holds the tensor `name` of a model, as SPEECH_RKNPU says. */
++bool rknpu_takes(const std::string & name);
++
+ /** The kind of device `backend` runs on, as a voice file names it: "cpu", "gpu" or "igpu". */
+ std::string device_kind(ggml_backend_t backend);
+ 
+diff --git a/src/common/graph.cpp b/src/common/graph.cpp
+index 1798e9d..c9576b4 100644
+--- a/src/common/graph.cpp
++++ b/src/common/graph.cpp
+@@ -1,5 +1,9 @@
+ #include "graph.h"
+ 
++#include <map>
++
++#include "backend.h"
++
+ #include <cmath>
+ #include <cstring>
+ #include <functional>
+@@ -102,6 +106,28 @@ void Graph::expand(ggml_tensor * t) {
+ }
+ 
+ void Graph::compute(ggml_backend_t backend, ggml_gallocr_t allocr) {
++    // A graph that reads a matrix the NPU holds is split between the NPU and the CPU by a scheduler of the two.
++    if (rknpu_backend() && is_cpu_backend(backend)) {
++        ggml_backend_buffer_type_t npu = ggml_backend_get_default_buffer_type(rknpu_backend());
++        bool reads = false;
++        for (int i = 0; i < ggml_graph_n_nodes(gf_) && !reads; i++) {
++            const ggml_tensor * node = ggml_graph_node(gf_, i);
++            for (int j = 0; j < GGML_MAX_SRC && node->src[j] && !reads; j++) {
++                reads = node->src[j]->buffer && ggml_backend_buffer_get_type(node->src[j]->buffer) == npu;
++            }
++        }
++        if (reads) {
++            static thread_local std::map<ggml_backend_t, ggml_backend_sched_t> scheds;   // per thread, as rknpu_backend()
++            ggml_backend_sched_t & sched = scheds[backend];
++            if (!sched) {
++                ggml_backend_t backends[] = {rknpu_backend(), backend};
++                sched = ggml_backend_sched_new(backends, nullptr, 2, 32768, false, false);
++                if (!sched) throw Error(Fault::OutOfMemory, "cannot create the scheduler of the NPU's graphs");
++            }
++            compute(sched);
++            return;
++        }
++    }
+     if (!ggml_gallocr_alloc_graph(allocr, gf_)) throw Error(Fault::OutOfMemory, "cannot allocate the memory of a graph on the device");
+     compute_again(backend);
+ }
+diff --git a/src/common/model-file.cpp b/src/common/model-file.cpp
+index 39d5834..eb4c927 100644
+--- a/src/common/model-file.cpp
++++ b/src/common/model-file.cpp
+@@ -1,12 +1,16 @@
+ #include "model-file.h"
+ 
++#include "backend.h"
++
+ #include <algorithm>
+ #include <cctype>
+ #include <climits>
+ #include <cstdio>
++#include <cstdlib>
+ #include <cstring>
+ #include <filesystem>
+ #include <functional>
++#include <regex>
+ #include <set>
+ #include <stdexcept>
+ 
+@@ -237,6 +241,18 @@ void ModelFile::check_tensors(const Layout & layout) const {
+     }
+ }
+ 
++namespace {
++
++/** Whether SPEECH_Q8_NAMES asks for the F16 matrix `t` named `name` in Q8_0. */
++bool wants_q8(const std::string & name, const ggml_tensor * t) {
++    static const char * env = std::getenv("SPEECH_Q8_NAMES");
++    if (!env || !*env) return false;
++    static const std::regex pattern(env);
++    return t->type == GGML_TYPE_F16 && ggml_n_dims(t) == 2 && t->ne[0] % 32 == 0 && std::regex_search(name, pattern);
++}
++
++}  // namespace
++
+ void ModelFile::allocate(const std::function<ggml_backend_t(const std::string & name)> & place) {
+     const int64_t n = gguf_get_n_tensors(gguf_.get());
+     std::vector<ggml_backend_t> backends;
+@@ -244,6 +260,8 @@ void ModelFile::allocate(const std::function<ggml_backend_t(const std::string &
+         const char * name = gguf_get_tensor_name(gguf_.get(), i);
+         ggml_backend_t backend = place(name);
+         if (!backend) continue;
++        // The NPU computes the products of the matrices it holds beside a CPU backend.
++        if (is_cpu_backend(backend) && rknpu_takes(name)) backend = rknpu_backend();
+         const size_t at = (size_t) (std::find(backends.begin(), backends.end(), backend) - backends.begin());
+         if (at == backends.size()) {
+             ggml_init_params params = {ggml_tensor_overhead() * (size_t) n, nullptr, true};
+@@ -251,7 +269,9 @@ void ModelFile::allocate(const std::function<ggml_backend_t(const std::string &
+             if (!kept_.back()) throw Error(Fault::OutOfMemory, "cannot create a ggml context for the tensors of " + path_);
+             backends.push_back(backend);
+         }
+-        ggml_tensor * t = ggml_dup_tensor(kept_[at].get(), ggml_get_tensor(ctx_.get(), name));
++        const ggml_tensor * in_file = ggml_get_tensor(ctx_.get(), name);
++        ggml_tensor * t = wants_q8(name, in_file) ? ggml_new_tensor_2d(kept_[at].get(), GGML_TYPE_Q8_0, in_file->ne[0], in_file->ne[1])
++                                                  : ggml_dup_tensor(kept_[at].get(), in_file);
+         ggml_set_name(t, name);
+         by_name_.emplace(name, t);
+     }
+@@ -272,10 +292,26 @@ void ModelFile::load() {
+         const auto it = by_name_.find(name);
+         if (it == by_name_.end()) continue;
+         ggml_tensor * t = it->second;
++        const ggml_tensor * in_file = ggml_get_tensor(ctx_.get(), name);
++        if (t->type != in_file->type) {   // SPEECH_Q8_NAMES: the file's F16 values, quantized to Q8_0
++            const size_t count = (size_t) ggml_nelements(in_file);
++            std::vector<ggml_fp16_t> half(count);
++            std::vector<float> values(count);
++            std::vector<uint8_t> q8(ggml_nbytes(t));
++            const bool whole_read = seek_file(f.get(), data_offset + gguf_get_tensor_offset(gguf_.get(), i)) &&
++                                    std::fread(half.data(), sizeof(ggml_fp16_t), count, f.get()) == count;
++            if (!whole_read) throw file_error(std::string("cannot read the tensor ") + name + " of " + path_ + "; the file is shorter than its header says");
++            ggml_fp16_to_fp32_row(half.data(), values.data(), (int64_t) count);
++            ggml_quantize_chunk(GGML_TYPE_Q8_0, values.data(), q8.data(), 0, in_file->ne[1], in_file->ne[0], nullptr);
++            ggml_backend_tensor_set(t, q8.data(), 0, q8.size());
++            continue;
++        }
+         const size_t size = ggml_nbytes(t);
+         bool read = seek_file(f.get(), data_offset + gguf_get_tensor_offset(gguf_.get(), i));
++        // The NPU packs a matrix as it is set, which takes the whole of it at once.
++        const bool whole = t->buffer && rknpu_backend() && ggml_backend_buffer_get_type(t->buffer) == ggml_backend_get_default_buffer_type(rknpu_backend());
+         for (size_t done = 0; read && done < size;) {
+-            const size_t n = std::min(kReadPiece, size - done);
++            const size_t n = whole ? size : std::min(kReadPiece, size - done);
+             piece.resize(std::max(piece.size(), n));
+             read = std::fread(piece.data(), 1, n, f.get()) == n;
+             if (read) ggml_backend_tensor_set(t, piece.data(), done, n);
+diff --git a/src/common/qwen35-decoder.cpp b/src/common/qwen35-decoder.cpp
+index 90c955b..56ad167 100644
+--- a/src/common/qwen35-decoder.cpp
++++ b/src/common/qwen35-decoder.cpp
+@@ -2,9 +2,12 @@
+ 
+ #include <algorithm>
+ #include <cmath>
++#include <cstdio>
++#include <cstdlib>
+ #include <memory>
+ #include <stdexcept>
+ 
++#include "backend.h"
+ #include "error.h"
+ #include "expert-placement.h"
+ 
+@@ -22,6 +25,48 @@ std::string layer_name(int l) {
+     return "blk." + std::to_string(l) + ".";
+ }
+ 
++/**
++ * HARU_CAPTURE=<file> appends the inputs of the text model's matrix products to a file, for the calibration of its
++ * quantization (GPTQ): for each step of one row, and for each layer in order, the float32 inputs of the mixer's
++ * projections (hidden size), of the mixer's output projection, of the feed-forward's gate and up projections
++ * (hidden size) and of its down projection. Prompts, whose graphs hold many rows, are left out.
++ */
++struct Capture {
++    FILE * file = nullptr;
++    std::vector<ggml_tensor *> tensors;
++    Capture() {
++        const char * path = std::getenv("HARU_CAPTURE");
++        if (path && *path) file = std::fopen(path, "ab");
++    }
++};
++
++Capture & capture() {
++    static Capture c;
++    return c;
++}
++
++void capture_add(Graph & g, ggml_tensor * t) {
++    if (!capture().file || t->ne[1] != 1) return;
++    g.output(t);
++    capture().tensors.push_back(t);
++}
++
++void capture_flush() {
++    Capture & c = capture();
++    if (!c.file) return;
++    for (ggml_tensor * t : c.tensors) {
++        const std::vector<float> v = Graph::read(t);
++        std::fwrite(v.data(), sizeof(float), v.size(), c.file);
++    }
++    if (std::getenv("HARU_CAPTURE_DEBUG") && !c.tensors.empty()) {
++        size_t total = 0;
++        for (ggml_tensor * t : c.tensors) total += (size_t) ggml_nelements(t);
++        std::fprintf(stderr, "capture: %zu tensors, %zu floats\n", c.tensors.size(), total);
++    }
++    if (!c.tensors.empty()) std::fflush(c.file);
++    c.tensors.clear();
++}
++
+ }  // namespace
+ 
+ /**
+@@ -89,7 +134,12 @@ Qwen35Decoder::Qwen35Decoder(const ModelFile & m, const std::string & prefix, gg
+     kept_ = std::make_unique<States>(backend_, delta_layers, key_dim_, value_dim_, value_heads_, conv_width_, channels);
+     refuse_unsupported_experts();
+     allocr_ = ggml_gallocr_new(ggml_backend_get_default_buffer_type(backend_));
+-    if (cpu) {
++    if (!cpu && rknpu_backend() && is_cpu_backend(backend_)) {
++        // The NPU computes the products of the matrices it holds, and the CPU the rest of each graph.
++        ggml_backend_t backends[] = {rknpu_backend(), backend_};
++        sched_ = ggml_backend_sched_new(backends, nullptr, 2, 32768, false, false);
++        if (!sched_) throw Error(Fault::OutOfMemory, "cannot create the scheduler of the text model's graphs");
++    } else if (cpu) {
+         ggml_backend_t backends[] = {backend_, cpu};
+         // Without offloading the prompt's experts to the GPU: copying a layer's experts over for a prompt of 46 rows
+         // made it take 2.5 s where the CPU took 1.0 s, on an RTX 2080 with Vulkan and an i9-9900K (2026-10-15).
+@@ -112,6 +162,7 @@ void Qwen35Decoder::refuse_unsupported_experts() const {
+ void Qwen35Decoder::compute(Graph & g) {
+     if (sched_) g.compute(sched_);
+     else g.compute(backend_, allocr_);
++    capture_flush();
+ }
+ 
+ Qwen35Decoder::~Qwen35Decoder() {
+@@ -161,6 +212,8 @@ ggml_tensor * Qwen35Decoder::attention_mixer(Graph & g, int l, ggml_tensor * x,
+     q = ggml_rope_ext(c, norm(q, "attn_q_norm"), pos, nullptr, rotary_dim_, GGML_ROPE_TYPE_NEOX, 0, rope_theta_, 1.0f, 0.0f, 1.0f, 0.0f, 0.0f);
+     k = ggml_rope_ext(c, norm(k, "attn_k_norm"), pos, nullptr, rotary_dim_, GGML_ROPE_TYPE_NEOX, 0, rope_theta_, 1.0f, 0.0f, 1.0f, 0.0f, 0.0f);
+     ggml_tensor * o = ggml_mul(c, keys_values_->attend(g, slot_[(size_t) l], q, k, v, first, mask), gate);
++    capture_add(g, x);
++    capture_add(g, o);
+     return mul_mat(c, m_.tensor(p + "attn_output"), o);
+ }
+ 
+@@ -214,7 +267,10 @@ ggml_tensor * Qwen35Decoder::delta_mixer(Graph & g, int l, ggml_tensor * x) {
+     g.copy(ggml_view_3d(c, out, key_dim_, value_dim_, value_heads_, state->nb[1], state->nb[2], outputs * sizeof(float)), state);
+     ggml_tensor * z = ggml_reshape_3d(c, mul_mat(c, m_.tensor(p + "ssm_in_z"), x), value_dim_, value_heads_, n);
+     core = ggml_mul(c, ggml_mul(c, ggml_rms_norm(c, contiguous(core), eps_), m_.tensor(p + "ssm_norm")), ggml_silu(c, z));
+-    return mul_mat(c, m_.tensor(p + "ssm_out"), ggml_reshape_2d(c, core, (int64_t) value_heads_ * value_dim_, n));
++    ggml_tensor * out_in = ggml_cont(c, ggml_reshape_2d(c, core, (int64_t) value_heads_ * value_dim_, n));
++    capture_add(g, x);
++    capture_add(g, out_in);
++    return mul_mat(c, m_.tensor(p + "ssm_out"), out_in);
+ }
+ 
+ ggml_tensor * Qwen35Decoder::experts(Graph & g, int l, ggml_tensor * x, ggml_tensor ** router) {
+@@ -254,7 +310,10 @@ ggml_tensor * Qwen35Decoder::experts(Graph & g, int l, ggml_tensor * x, ggml_ten
+ ggml_tensor * Qwen35Decoder::dense(Graph & g, int l, ggml_tensor * x) {
+     ggml_context * c = g.ctx();
+     const std::string p = layer_name(l);
+-    return mul_mat_f32_activations(c, m_.tensor(p + "ffn_down"), ggml_mul(c, ggml_silu(c, mul_mat(c, m_.tensor(p + "ffn_gate"), x)), mul_mat(c, m_.tensor(p + "ffn_up"), x)));
++    ggml_tensor * down_in = ggml_mul(c, ggml_silu(c, mul_mat(c, m_.tensor(p + "ffn_gate"), x)), mul_mat(c, m_.tensor(p + "ffn_up"), x));
++    capture_add(g, x);
++    capture_add(g, down_in);
++    return mul_mat_f32_activations(c, m_.tensor(p + "ffn_down"), down_in);
+ }
+ 
+ std::vector<float> Qwen35Decoder::run(const std::vector<float> & input, int64_t n, Qwen35Stages * stages) {
+@@ -274,6 +333,7 @@ std::vector<float> Qwen35Decoder::run(const std::vector<float> & input, int64_t
+                                      stages ? &kept : nullptr);
+         if (sched_) g.compute(sched_);
+         else g.compute(backend_, allocr_);
++        capture().tensors.clear();   // a prompt is not captured, and its graph ends here
+         if (stages) {
+             for (int i = 0; i < count; i++) {
+                 std::vector<float> * where[] = {&stages->mixer[(size_t) i], &stages->router[(size_t) i], &stages->ffn[(size_t) i],
+@@ -294,6 +354,7 @@ std::vector<float> Qwen35Decoder::run(const std::vector<float> & input, int64_t
+ 
+ ggml_tensor * Qwen35Decoder::build_rows(Graph & g, ggml_tensor * x, std::vector<std::vector<ggml_tensor *>> * kept) {
+     ggml_context * c = g.ctx();
++    capture().tensors.clear();
+     const int64_t rows = x->ne[1];
+     // A graph holds only the inputs its nodes read, and only attention reads the positions and the mask.
+     const bool attends = std::count(types_.begin() + first_, types_.begin() + last_, true) > 0;
+diff --git a/src/engines/haru-engine.cpp b/src/engines/haru-engine.cpp
+index 2f49d77..8564058 100644
+--- a/src/engines/haru-engine.cpp
++++ b/src/engines/haru-engine.cpp
+@@ -54,6 +54,10 @@ public:
+                 throw Error(Fault::OutOfRange, "the conversation has given the frames of its max_seconds; start a new one with a longer max_seconds to go on",
+                             "max_seconds");
+             }
++            // a frame that is already here beyond this one is given ahead (HARU_PIPELINE encodes it during this step)
++            if (heard_.size() - used >= 2 * frame) {
++                dialogue_->set_next(std::vector<float>(heard_.begin() + (std::ptrdiff_t) (used + frame), heard_.begin() + (std::ptrdiff_t) (used + 2 * frame)));
++            }
+             const haru::DialogueFrame f = dialogue_->step(std::vector<float>(heard_.begin() + (std::ptrdiff_t) used, heard_.begin() + (std::ptrdiff_t) (used + frame)), random_);
+             used += frame;
+             more = sink_(f.audio.data(), f.audio.size(), f.text);
+diff --git a/src/families/haru/codec.cpp b/src/families/haru/codec.cpp
+index 2944ddd..cb6a1c0 100644
+--- a/src/families/haru/codec.cpp
++++ b/src/families/haru/codec.cpp
+@@ -3,6 +3,10 @@
+ #include <algorithm>
+ #include <string>
+ 
++#include <cstdlib>
++#include <thread>
++
++#include "backend.h"
+ #include "error.h"
+ 
+ namespace haru {
+@@ -27,6 +31,34 @@ constexpr int64_t kDecodeFrames = 32;
+ 
+ }  // namespace
+ 
++namespace {
++
++/**
++ * The backend and allocator a codec graph computes on: the codec's own on the thread that loaded the program, and on
++ * any other thread (HARU_PIPELINE's encoder and decoder threads) a CPU backend of HARU_CODEC_THREADS threads and an
++ * allocator that belong to that thread. The weights and states are host memory every CPU backend reads.
++ */
++struct ThreadDevice {
++    ggml_backend_t backend = nullptr;
++    ggml_gallocr_t allocr = nullptr;
++};
++
++const std::thread::id kMainThread = std::this_thread::get_id();
++
++ThreadDevice thread_device(ggml_backend_t backend, ggml_gallocr_t allocr) {
++    if (std::this_thread::get_id() == kMainThread || !is_cpu_backend(backend)) return {backend, allocr};
++    static thread_local ThreadDevice own;
++    if (!own.backend) {
++        const char * env = std::getenv("HARU_CODEC_THREADS");
++        const int threads = env && std::atoi(env) > 0 ? std::atoi(env) : 2;
++        own.backend = start_device(ggml_backend_get_device(backend), threads);
++        own.allocr = ggml_gallocr_new(ggml_backend_get_default_buffer_type(own.backend));
++    }
++    return own;
++}
++
++}  // namespace
++
+ /** The state of each convolution of a stack, in the order the stack runs them, in a buffer of the codec's backend. */
+ struct Codec::States {
+     ggml_context * ctx = nullptr;
+@@ -225,7 +257,8 @@ std::vector<float> Codec::encode(const std::vector<float> & audio, CodecStages *
+         x = net.conv(x, "codec.enc.head");
+         g.output(x);
+         outs.push_back({"encoder_head", x});
+-        g.compute(backend_, allocr_);
++        const ThreadDevice device = thread_device(backend_, allocr_);
++        g.compute(device.backend, device.allocr);
+         const std::vector<float> chunk = Graph::read(x);
+         means.insert(means.end(), chunk.begin(), chunk.end());
+         if (stages) {
+@@ -265,7 +298,8 @@ std::vector<float> Codec::decode(const std::vector<float> & latents, int64_t fra
+         x = net.conv(x, "codec.dec.head");
+         g.output(x);
+         outs.push_back({"decoder_head", x});
+-        g.compute(backend_, allocr_);
++        const ThreadDevice device = thread_device(backend_, allocr_);
++        g.compute(device.backend, device.allocr);
+         const std::vector<float> chunk = Graph::read(x);
+         audio.insert(audio.end(), chunk.begin(), chunk.end());
+         if (stages) {
+diff --git a/src/families/haru/dialogue.cpp b/src/families/haru/dialogue.cpp
+index 53c801a..c130a62 100644
+--- a/src/families/haru/dialogue.cpp
++++ b/src/families/haru/dialogue.cpp
+@@ -1,9 +1,22 @@
+ #include "dialogue.h"
+ 
++#ifdef __linux__
++#include <sched.h>
++#endif
++
+ #include <algorithm>
+ #include <chrono>
+ #include <cmath>
++#include <exception>
++#include <condition_variable>
++#include <functional>
++#include <mutex>
++#include <stdexcept>
++#include <thread>
++#include <cstdio>
++#include <cstdlib>
+ 
++#include "backend.h"
+ #include "error.h"
+ 
+ namespace haru {
+@@ -33,6 +46,215 @@ std::unique_ptr<Qwen2Tokenizer> file_tokenizer(const ModelFile & m) {
+     return std::make_unique<Qwen2Tokenizer>(m, "haru.tokenizer", pattern);
+ }
+ 
++/** A thread that runs one job at a time; post() waits for the job before, and wait() rethrows what a job threw. */
++class Worker {
++public:
++    Worker() : thread_([this] { loop(); }) {}
++    ~Worker() {
++        {
++            std::lock_guard<std::mutex> lock(mutex_);
++            stop_ = true;
++        }
++        wake_.notify_all();
++        thread_.join();
++    }
++    void post(std::function<void()> job) {
++        wait();
++        {
++            std::lock_guard<std::mutex> lock(mutex_);
++            job_ = std::move(job);
++            busy_ = true;
++        }
++        wake_.notify_all();
++    }
++    void wait() {
++        std::unique_lock<std::mutex> lock(mutex_);
++        idle_.wait(lock, [this] { return !busy_; });
++        if (error_) {
++            const std::exception_ptr e = error_;
++            error_ = nullptr;
++            std::rethrow_exception(e);
++        }
++    }
++
++private:
++    void loop() {
++#ifdef __linux__
++        // HARU_CODEC_CORES=<first>-<last>: the codec threads (and the OpenMP teams they start) run on these cores,
++        // whatever cores the process was started on, so that they do not take the text model's
++        if (const char * cores = std::getenv("HARU_CODEC_CORES")) {
++            int first = 0, last = 0;
++            if (std::sscanf(cores, "%d-%d", &first, &last) == 2 && first >= 0 && last >= first) {
++                cpu_set_t set;
++                CPU_ZERO(&set);
++                for (int c = first; c <= last; c++) CPU_SET(c, &set);
++                sched_setaffinity(0, sizeof set, &set);
++            }
++        }
++#endif
++        for (;;) {
++            std::function<void()> job;
++            {
++                std::unique_lock<std::mutex> lock(mutex_);
++                wake_.wait(lock, [this] { return stop_ || busy_; });
++                if (stop_) return;
++                job = std::move(job_);
++            }
++            std::exception_ptr error;
++            try {
++                job();
++            } catch (...) {
++                error = std::current_exception();
++            }
++            {
++                std::lock_guard<std::mutex> lock(mutex_);
++                error_ = error;
++                busy_ = false;
++            }
++            idle_.notify_all();
++        }
++    }
++    std::mutex mutex_;
++    std::condition_variable wake_, idle_;
++    std::function<void()> job_;
++    std::exception_ptr error_;
++    bool busy_ = false, stop_ = false;
++    std::thread thread_;
++};
++
++/** HARU_PIPELINE=1: the codec's encoder and decoder threads and what they hand over (see Dialogue::step()). */
++struct Pipeline {
++    Worker encoder, decoder;
++    std::vector<float> next_user;              // given ahead by set_next()
++    std::vector<float> ahead_user, ahead_mean; // the frame the encoder thread took, and its latent means
++    bool ahead = false;
++    std::vector<float> latent, audio;          // what the decoder thread decodes, and its result
++    bool decoding = false;
++};
++
++Pipeline * pipeline() {
++    static const bool on = std::getenv("HARU_PIPELINE") && std::atoi(std::getenv("HARU_PIPELINE")) != 0;
++    if (!on) return nullptr;
++    static Pipeline p;
++    return &p;
++}
++
++/** The rows of the embedding table HARU_VOCAB keeps, as a matrix of their own on the model's device. */
++struct Subvocabulary {
++    std::vector<int32_t> tokens;
++    ggml_context * ctx = nullptr;
++    ggml_backend_buffer_t buffer = nullptr;
++    ggml_tensor * rows = nullptr;
++    int64_t vocabulary = 0;
++};
++
++/** The tokens of the conversation's character card, which a corpus subvocabulary also keeps (the name above all). */
++std::vector<int32_t> g_card_tokens, g_built_card_tokens;
++
++/** The subvocabulary of HARU_VOCAB, built at its first use, or null without it. */
++const Subvocabulary * subvocabulary(const ModelFile & m, ggml_backend_t backend, const Qwen2Tokenizer & tokenizer, const TextIds & ids) {
++    static const char * mode = std::getenv("HARU_VOCAB");
++    static Subvocabulary sub;
++    static bool built = false;
++    if (!mode || !*mode) return nullptr;
++    if (built && g_built_card_tokens == g_card_tokens) return &sub;
++    if (built) {   // another card: the rows are gathered again
++        ggml_backend_buffer_free(sub.buffer);
++        ggml_free(sub.ctx);
++        sub = Subvocabulary();
++    }
++    built = true;
++    g_built_card_tokens = g_card_tokens;
++    const std::string which = mode;
++    const bool corpus = which.rfind("corpus:", 0) == 0;
++    if (!corpus && which != "ascii" && which != "latin" && which != "words") {
++        throw Error(Fault::InvalidArgument, "HARU_VOCAB is ascii, latin, words or corpus:<text file>", "HARU_VOCAB");
++    }
++    ggml_tensor * table = m.tensor("token_embd");
++    const int64_t width = table->ne[0];
++    sub.vocabulary = table->ne[1];
++    if (corpus) {
++        const std::string path = which.substr(7), cache = path + ".haru-vocab";
++        std::vector<char> keep((size_t) sub.vocabulary, 0);
++        if (FILE * f = std::fopen(cache.c_str(), "r")) {
++            int t = 0;
++            while (std::fscanf(f, "%d", &t) == 1) {
++                if (t >= 0 && t < (int) sub.vocabulary) keep[(size_t) t] = 1;
++            }
++            std::fclose(f);
++        } else {
++            FILE * text = std::fopen(path.c_str(), "r");
++            if (!text) throw Error(Fault::Io, "cannot open " + path, "HARU_VOCAB");
++            std::vector<char> line(1 << 16);
++            while (std::fgets(line.data(), (int) line.size(), text)) {
++                std::string l = line.data();
++                while (!l.empty() && (l.back() == '\n' || l.back() == '\r')) l.pop_back();
++                if (l.empty()) continue;
++                // a sentence as it stands, and as it follows another (its first word then has the leading space)
++                for (const std::string & variant : {l, " " + l}) {
++                    for (int32_t t : tokenizer.encode(variant)) keep[(size_t) t] = 1;
++                }
++            }
++            std::fclose(text);
++            for (int32_t t = 0; t < (int32_t) sub.vocabulary; t++) {
++                const std::string piece = tokenizer.decode({t});
++                bool ascii = !piece.empty() && piece.size() <= 3;
++                for (size_t i = 0; i < piece.size() && ascii; i++) ascii = (unsigned char) piece[i] < 0x80;
++                if (ascii) keep[(size_t) t] = 1;
++            }
++            if (FILE * f = std::fopen(cache.c_str(), "w")) {
++                for (int32_t t = 0; t < (int32_t) sub.vocabulary; t++) {
++                    if (keep[(size_t) t]) std::fprintf(f, "%d\n", t);
++                }
++                std::fclose(f);
++            }
++        }
++        for (int32_t t : {ids.pad, ids.eop, ids.eos}) keep[(size_t) t] = 1;
++        for (int32_t t : g_card_tokens) {
++            if (t >= 0 && t < (int32_t) sub.vocabulary) keep[(size_t) t] = 1;
++        }
++        for (int32_t t = 0; t < (int32_t) sub.vocabulary; t++) {
++            if (keep[(size_t) t]) sub.tokens.push_back(t);
++        }
++    }
++    for (int32_t t = 0; t < (int32_t) sub.vocabulary && !corpus; t++) {
++        bool keep = t == ids.pad || t == ids.eop || t == ids.eos;
++        if (!keep) {
++            const std::string text = tokenizer.decode({t});
++            keep = !text.empty();
++            for (size_t i = 0; i < text.size() && keep; i++) {
++                const unsigned char c = (unsigned char) text[i];
++                // UTF-8 leads 0xC2..0xC9 with one continuation byte are U+0080..U+024F: Latin-1 and Latin Extended
++                // "words": letters, digits, spaces and the punctuation of plain sentences, which leaves out the
++                // tokens of code, markup and symbols that speech never writes
++                if (which == "words") {
++                    keep = (c >= 0x41 && c <= 0x5A) || (c >= 0x61 && c <= 0x7A) || (c >= 0x30 && c <= 0x39) || c == 0x20 || c == 0x27 || c == 0x2D ||
++                           c == 0x2E || c == 0x2C || c == 0x21 || c == 0x3F || c == 0x3A || c == 0x3B;
++                    continue;
++                }
++                if (c < 0x80) continue;
++                if (which == "latin" && c >= 0xC2 && c <= 0xC9 && i + 1 < text.size() && ((unsigned char) text[i + 1] & 0xC0) == 0x80) i++;
++                else keep = false;
++            }
++        }
++        if (keep) sub.tokens.push_back(t);
++    }
++    ggml_init_params params = {ggml_tensor_overhead() * 2, nullptr, true};
++    sub.ctx = ggml_init(params);
++    if (!sub.ctx) throw Error(Fault::OutOfMemory, "cannot create a ggml context");
++    sub.rows = ggml_new_tensor_2d(sub.ctx, table->type, width, (int64_t) sub.tokens.size());
++    sub.buffer = ggml_backend_alloc_ctx_tensors(sub.ctx, backend);
++    if (!sub.buffer) throw Error(Fault::OutOfMemory, "cannot allocate the subvocabulary's rows");
++    const size_t row_bytes = ggml_row_size(table->type, width);
++    std::vector<uint8_t> row(row_bytes);
++    for (size_t i = 0; i < sub.tokens.size(); i++) {
++        ggml_backend_tensor_get(table, row.data(), (size_t) sub.tokens[i] * row_bytes, row_bytes);
++        ggml_backend_tensor_set(sub.rows, row.data(), i * row_bytes, row_bytes);
++    }
++    std::fprintf(stderr, "HARU_VOCAB=%s: logits over %zu of %lld tokens\n", mode, sub.tokens.size(), (long long) sub.vocabulary);
++    return &sub;
++}
++
+ }  // namespace
+ 
+ void SeededRandomness::normal(float * out, size_t n) {
+@@ -82,7 +304,18 @@ Dialogue::Dialogue(const ModelFile & m, ggml_backend_t backend, ggml_backend_t c
+     norm_eps_ = m.f32("haru.audio_in.norm_eps");
+ }
+ 
+-Dialogue::~Dialogue() = default;
++Dialogue::~Dialogue() {
++    if (Pipeline * pl = pipeline()) {   // its jobs read this conversation's codec
++        try { pl->encoder.wait(); } catch (...) {}
++        try { pl->decoder.wait(); } catch (...) {}
++        pl->ahead = pl->decoding = false;
++        pl->next_user.clear();
++    }
++}
++
++void Dialogue::set_next(const std::vector<float> & user) {
++    if (Pipeline * pl = pipeline()) pl->next_user = user;
++}
+ 
+ std::vector<float> Dialogue::encode_reference(const std::vector<float> & reference) {
+     codec_.reset_encoder();
+@@ -144,6 +377,7 @@ ggml_tensor * Dialogue::build_embed(Graph & g, const std::vector<int32_t> & toke
+ DialogueFrame Dialogue::start(const std::vector<int32_t> & card, const std::vector<float> & reference, int64_t quietest, const DialogueSettings & s,
+                               Randomness & r, DialogueStages * stages) {
+     if (s.max_frames < 1) throw Error(Fault::OutOfRange, "a conversation runs one frame at least", "max_frames");
++    g_card_tokens = card;
+     settings_ = s;
+     head_.set_guidance(s.guidance);
+     frames_ = 0;
+@@ -160,6 +394,12 @@ DialogueFrame Dialogue::start(const std::vector<int32_t> & card, const std::vect
+         room = n_ref > 0 && quietest >= 0 ? std::vector<float>(latents.begin() + quietest * latent_, latents.begin() + (quietest + 1) * latent_) : quiet;
+     }
+     const Prompt p = build_prompt(card, latents, s.speak_first, room, quiet, ids_, latent_);
++    if (Pipeline * pl = pipeline()) {   // a conversation starts with idle threads and nothing handed over
++        pl->encoder.wait();
++        pl->decoder.wait();
++        pl->ahead = pl->decoding = false;
++        pl->next_user.clear();
++    }
+     codec_.reset_encoder();
+     codec_.reset_decoder();
+     must_speak_ = s.speak_first;
+@@ -189,7 +429,22 @@ DialogueFrame Dialogue::step(const std::vector<float> & user, Randomness & r, Di
+     }
+     if (done()) throw Error(Fault::OutOfRange, "the conversation has given its " + std::to_string(settings_.max_frames) + " frames", "max_frames");
+     const Clock::time_point encoding = Clock::now();
+-    const std::vector<float> mean = codec_.encode(user);
++    Pipeline * pl = pipeline();
++    std::vector<float> mean;
++    if (pl && pl->ahead) {   // the encoder thread took this frame while the step before computed
++        pl->encoder.wait();
++        pl->ahead = false;
++        if (pl->ahead_user != user) throw std::logic_error("the frame given ahead with set_next() is not the one this step takes");
++        mean = pl->ahead_mean;
++    } else {
++        mean = codec_.encode(user);
++    }
++    if (pl && !pl->next_user.empty()) {   // and takes the next one while this step computes
++        pl->ahead_user.swap(pl->next_user);
++        pl->next_user.clear();
++        pl->ahead = true;
++        pl->encoder.post([this, pl] { pl->ahead_mean = codec_.encode(pl->ahead_user); });
++    }
+     times_.encode += seconds_since(encoding);
+     const std::vector<float> latent = sample(mean, r);
+     if (stages) {
+@@ -215,12 +470,19 @@ DialogueFrame Dialogue::emit(Graph & g, ggml_tensor * hidden, Randomness & r, Di
+     const Clock::time_point computing = Clock::now();
+     std::vector<float> noise((size_t) latent_);
+     r.normal(noise.data(), noise.size());
+-    ggml_tensor * logits = build_logits(g, m_, hidden);
++    const Subvocabulary * sub = subvocabulary(m_, backend_, *tokenizer_, ids_);
++    ggml_tensor * logits = sub ? mul_mat(g.ctx(), sub->rows, hidden) : build_logits(g, m_, hidden);
+     ggml_tensor * silent = build_silent_logits(g, m_, hidden);
+     ggml_tensor * latent = head_.build(g, hidden, g.input(noise, latent_, 1));
+     for (ggml_tensor * t : {hidden, logits, silent, latent}) g.output(t);
+     decoder_.compute(g);
+     std::vector<float> l = Graph::read(logits);
++    if (sub) {   // the tokens left out are never sampled
++        std::vector<float> all((size_t) sub->vocabulary, -1e30f);
++        for (size_t i = 0; i < sub->tokens.size(); i++) all[(size_t) sub->tokens[i]] = l[i];
++        l.swap(all);
++    }
++    const std::vector<float> raw_logits = l;
+     const std::vector<float> two = Graph::read(silent), z = Graph::read(latent);
+     times_.model += seconds_since(computing);
+     if (stages) {
+@@ -238,8 +500,44 @@ DialogueFrame Dialogue::emit(Graph & g, ggml_tensor * hidden, Randomness & r, Di
+     times_.sampling += seconds_since(sampling);
+     latent_last_.resize(z.size());
+     for (size_t i = 0; i < z.size(); i++) latent_last_[i] = head_.unscale(z[i]);
++    {
++        // HARU_DUMP writes each frame's token, logits, silent logits, hidden state, head latent and fed-back latent;
++        // HARU_FORCE reads such a file and feeds its tokens and latents back in place of this run's, so that two
++        // devices compute every frame from the same inputs and their results compare frame by frame.
++        static FILE * dump = std::getenv("HARU_DUMP") ? std::fopen(std::getenv("HARU_DUMP"), "wb") : nullptr;
++        static FILE * force = std::getenv("HARU_FORCE") ? std::fopen(std::getenv("HARU_FORCE"), "rb") : nullptr;
++        const std::vector<float> h = (dump || force) ? Graph::read(hidden) : std::vector<float>();
++        const std::vector<float> & raw = raw_logits;
++        if (dump) {
++            std::fwrite(&f.token, 4, 1, dump);
++            std::fwrite(raw.data(), 4, raw.size(), dump);
++            std::fwrite(two.data(), 4, two.size(), dump);
++            std::fwrite(h.data(), 4, h.size(), dump);
++            std::fwrite(z.data(), 4, z.size(), dump);
++            std::fwrite(latent_last_.data(), 4, latent_last_.size(), dump);
++            std::fflush(dump);
++        }
++        if (force) {
++            std::vector<float> skip(raw.size() + two.size() + h.size() + z.size());
++            int32_t token = 0;
++            if (std::fread(&token, 4, 1, force) == 1 && std::fread(skip.data(), 4, skip.size(), force) == skip.size() &&
++                std::fread(latent_last_.data(), 4, latent_last_.size(), force) == latent_last_.size()) {
++                f.token = token;
++            }
++        }
++    }
+     const Clock::time_point decoding = Clock::now();
+-    f.audio = codec_.decode(latent_last_, 1);
++    if (Pipeline * pl = pipeline()) {
++        // The frame before this one, which the decoder thread decoded while this step computed (silence before the
++        // first); this frame's latent goes to the thread and comes back with the next step.
++        pl->decoder.wait();
++        f.audio = pl->decoding ? pl->audio : std::vector<float>((size_t) codec_.frame_samples(), 0.0f);
++        pl->latent = latent_last_;
++        pl->decoding = true;
++        pl->decoder.post([this, pl] { pl->audio = codec_.decode(pl->latent, 1); });
++    } else {
++        f.audio = codec_.decode(latent_last_, 1);
++    }
+     times_.decode += seconds_since(decoding);
+     if (stages) {
+         stages->latents.insert(stages->latents.end(), latent_last_.begin(), latent_last_.end());
+diff --git a/src/families/haru/dialogue.h b/src/families/haru/dialogue.h
+index f989066..053b917 100644
+--- a/src/families/haru/dialogue.h
++++ b/src/families/haru/dialogue.h
+@@ -133,6 +133,12 @@ public:
+     /** Takes the user's next frame, frame_samples() samples at 24 kHz, and gives the model's next frame. */
+     DialogueFrame step(const std::vector<float> & user, Randomness & r, DialogueStages * stages = nullptr);
+ 
++    /**
++     * Gives the frame of the user's audio that the step after the next one will take, so that HARU_PIPELINE encodes it
++     * while the next step's text model computes. Without HARU_PIPELINE it does nothing.
++     */
++    void set_next(const std::vector<float> & user);
++
+     /** Whether the conversation has given its max_frames frames. */
+     bool done() const { return frames_ >= settings_.max_frames; }
+     /** The time spent in each part of the frames since the conversation started, its first frame's included. */

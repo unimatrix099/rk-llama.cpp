@@ -1,0 +1,164 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 35252a8..225475a 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -221,6 +221,7 @@ option(GGML_HIP_MMQ_MFMA                    "ggml: enable MFMA MMA for CDNA in M
+ option(GGML_HIP_EXPORT_METRICS              "ggml: enable kernel perf metrics output"         OFF)
+ option(GGML_MUSA_GRAPHS                     "ggml: use MUSA graph, experimental, unstable"    OFF)
+ option(GGML_MUSA_MUDNN_COPY                 "ggml: enable muDNN for accelerated copy"         OFF)
++option(GGML_RKNPU2                          "ggml: use RKNPU2"                                OFF)
+ option(GGML_VULKAN                          "ggml: use Vulkan"                                OFF)
+ option(GGML_VULKAN_CHECK_RESULTS            "ggml: run Vulkan op checks"                      OFF)
+ option(GGML_VULKAN_DEBUG                    "ggml: enable Vulkan debug output"                OFF)
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index fe001a0..55fc86a 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -613,6 +613,7 @@ ggml_add_backend(OpenCL)
+ ggml_add_backend(Hexagon)
+ ggml_add_backend(ZenDNN)
+ ggml_add_backend(OPENVINO)
++ggml_add_backend(RKNPU2)
+ 
+ foreach (target ggml-base ggml)
+     target_include_directories(${target} PUBLIC    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../include> $<INSTALL_INTERFACE:include>)
+diff --git a/src/ggml-backend-reg.cpp b/src/ggml-backend-reg.cpp
+index 4e9681c..e2ad49d 100644
+--- a/src/ggml-backend-reg.cpp
++++ b/src/ggml-backend-reg.cpp
+@@ -42,6 +42,10 @@
+ #include "ggml-sycl.h"
+ #endif
+ 
++#ifdef GGML_USE_RKNPU2
++#include "ggml-rknpu2.h"
++#endif
++
+ #ifdef GGML_USE_VULKAN
+ #include "ggml-vulkan.h"
+ #endif
+@@ -170,6 +174,9 @@ struct ggml_backend_registry {
+ #endif
+ #ifdef GGML_USE_CPU
+         register_backend(ggml_backend_cpu_reg());
++#endif
++#ifdef GGML_USE_RKNPU2
++        register_backend(ggml_backend_rknpu2_reg());
+ #endif
+     }
+ 
+diff --git a/src/ggml-cpu/ggml-cpu.c b/src/ggml-cpu/ggml-cpu.c
+index e3e1f27..97265b9 100644
+--- a/src/ggml-cpu/ggml-cpu.c
++++ b/src/ggml-cpu/ggml-cpu.c
+@@ -3126,6 +3126,40 @@ static int ggml_cpu_try_fuse_ops(
+     return 0;
+ }
+ 
++// GGML_OP_PROF=1: wall time of each kind of node (operation and the name of the weight it reads, digits folded),
++// measured on thread 0 from the node's start to the barrier after it, printed when the process exits.
++#include <time.h>
++#include <ctype.h>
++struct ggml_op_prof_entry { char key[96]; double ms; long n; };
++static struct ggml_op_prof_entry g_op_prof[512];
++static int g_op_prof_n = 0;
++static int g_op_prof_on = -1;
++static double ggml_op_prof_now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1e3 + t.tv_nsec / 1e6; }
++static int ggml_op_prof_cmp(const void * a, const void * b) {
++    const double d = ((const struct ggml_op_prof_entry *) b)->ms - ((const struct ggml_op_prof_entry *) a)->ms;
++    return d > 0 ? 1 : d < 0 ? -1 : 0;
++}
++static void ggml_op_prof_print(void) {
++    double total = 0;
++    for (int i = 0; i < g_op_prof_n; i++) total += g_op_prof[i].ms;
++    qsort(g_op_prof, g_op_prof_n, sizeof g_op_prof[0], ggml_op_prof_cmp);
++    fprintf(stderr, "GGML_OP_PROF total %.1f ms\n", total);
++    for (int i = 0; i < g_op_prof_n && i < 45; i++) fprintf(stderr, "  %9.1f ms %5.1f%% n=%-7ld %s\n", g_op_prof[i].ms, 100 * g_op_prof[i].ms / total, g_op_prof[i].n, g_op_prof[i].key);
++}
++static void ggml_op_prof_add(const struct ggml_tensor * node, double ms) {
++    char key[96];
++    const char * name = "";
++    for (int i = 0; i < 2 && !name[0]; i++) if (node->src[i] && node->src[i]->name[0] && node->src[i]->op == GGML_OP_NONE) name = node->src[i]->name;
++    int k = snprintf(key, sizeof key, "%s ", ggml_op_name(node->op));
++    for (const char * c = name; *c && k < (int) sizeof key - 2; c++) {
++        if (isdigit((unsigned char) *c)) { if (k > 0 && key[k - 1] != 'N') key[k++] = 'N'; }
++        else key[k++] = *c;
++    }
++    key[k] = 0;
++    for (int i = 0; i < g_op_prof_n; i++) if (!strcmp(g_op_prof[i].key, key)) { g_op_prof[i].ms += ms; g_op_prof[i].n++; return; }
++    if (g_op_prof_n < 512) { strcpy(g_op_prof[g_op_prof_n].key, key); g_op_prof[g_op_prof_n].ms = ms; g_op_prof[g_op_prof_n].n = 1; g_op_prof_n++; }
++}
++
+ static thread_ret_t ggml_graph_compute_thread(void * data) {
+     struct ggml_compute_state * state = (struct ggml_compute_state *) data;
+     struct ggml_threadpool    * tp    = state->threadpool;
+@@ -3166,6 +3200,8 @@ static thread_ret_t ggml_graph_compute_thread(void * data) {
+             continue;
+         }
+ 
++        if (g_op_prof_on < 0 && state->ith == 0) { g_op_prof_on = getenv("GGML_OP_PROF") != NULL; if (g_op_prof_on) atexit(ggml_op_prof_print); }
++        const double prof_t0 = (g_op_prof_on > 0 && state->ith == 0) ? ggml_op_prof_now() : 0;
+         // TODO: move fused-op detection into ggml_graph_plan so fusion decisions are made once at planning time
+         // Try fused ops, fall back to normal compute
+         const int n_fused = ggml_cpu_try_fuse_ops(cgraph, node_n, &params, cplan);
+@@ -3184,6 +3220,7 @@ static thread_ret_t ggml_graph_compute_thread(void * data) {
+         if (node_n + 1 < cgraph->n_nodes) {
+             ggml_barrier(state->threadpool);
+         }
++        if (g_op_prof_on > 0 && state->ith == 0) ggml_op_prof_add(node, ggml_op_prof_now() - prof_t0);
+     }
+ 
+ #ifdef GGML_USE_OPENMP
+diff --git a/src/ggml-cpu/ops.cpp b/src/ggml-cpu/ops.cpp
+index 68c1c55..13ddd2f 100644
+--- a/src/ggml-cpu/ops.cpp
++++ b/src/ggml-cpu/ops.cpp
+@@ -2388,6 +2388,39 @@ void ggml_compute_forward_tri(const ggml_compute_params * params, ggml_tensor *
+ 
+ // ggml_compute_forward_gelu_erf
+ 
++// The exact GELU, 0.5 x (1 + erf(x / sqrt(2))), with NEON: erf by Abramowitz and Stegun's 7.1.26,
++// 1 - (a1 t + ... + a5 t^5) exp(-x^2) with t = 1 / (1 + p |x|), whose absolute error stays below 1.5e-7.
++// libm's erff() took 33 ns an element on a Cortex-A76, most of the audio codec's activation time.
++static void ggml_vec_gelu_erf_fast_f32(const int n, float * y, const float * x) {
++    int i = 0;
++#if defined(__ARM_NEON) && defined(__aarch64__)
++    const float32x4_t one = vdupq_n_f32(1.0f), half = vdupq_n_f32(0.5f), inv_sqrt2 = vdupq_n_f32(0.70710678118654752440f);
++    const float32x4_t p = vdupq_n_f32(0.3275911f);
++    const float32x4_t a1 = vdupq_n_f32(0.254829592f), a2 = vdupq_n_f32(-0.284496736f), a3 = vdupq_n_f32(1.421413741f);
++    const float32x4_t a4 = vdupq_n_f32(-1.453152027f), a5 = vdupq_n_f32(1.061405429f);
++    for (; i + 3 < n; i += 4) {
++        const float32x4_t xi = vld1q_f32(x + i);
++        const float32x4_t z = vmulq_f32(xi, inv_sqrt2);
++        const float32x4_t az = vabsq_f32(z);
++        const float32x4_t t = vdivq_f32(one, vfmaq_f32(one, p, az));
++        float32x4_t poly = vfmaq_f32(a4, a5, t);
++        poly = vfmaq_f32(a3, poly, t);
++        poly = vfmaq_f32(a2, poly, t);
++        poly = vfmaq_f32(a1, poly, t);
++        poly = vmulq_f32(poly, t);
++        const float32x4_t e = ggml_v_expf(vnegq_f32(vmulq_f32(az, az)));
++        const float32x4_t erf_abs = vfmsq_f32(one, poly, e);
++        // erf is odd: give the result the sign of z
++        const uint32x4_t sign = vandq_u32(vreinterpretq_u32_f32(z), vdupq_n_u32(0x80000000u));
++        const float32x4_t erf = vreinterpretq_f32_u32(vorrq_u32(vreinterpretq_u32_f32(erf_abs), sign));
++        vst1q_f32(y + i, vmulq_f32(vmulq_f32(half, xi), vaddq_f32(one, erf)));
++    }
++#endif
++    for (; i < n; ++i) {
++        y[i] = 0.5f * x[i] * (1.0f + erff(x[i] * 0.70710678118654752440f));
++    }
++}
++
+ static void ggml_compute_forward_gelu_erf_f32(
+         const ggml_compute_params * params,
+         ggml_tensor * dst) {
+@@ -2420,7 +2453,7 @@ static void ggml_compute_forward_gelu_erf_f32(
+         const int i2 = (ir - i3*ne02*ne01)/ne01;
+         const int i1 = (ir - i3*ne02*ne01 - i2*ne01);
+ 
+-        ggml_vec_gelu_erf_f32(nc,
++        ggml_vec_gelu_erf_fast_f32(nc,
+                 (float *) ((char *) dst->data  + i3*nb3  + i2*nb2  + i1*nb1),
+                 (float *) ((char *) src0->data + i3*nb03 + i2*nb02 + i1*nb01));
+ 
