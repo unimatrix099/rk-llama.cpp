@@ -440,6 +440,30 @@ Together about 0.6 GB of roughly 4 GB: an estimated 165-175 ms a step (0.8x), fo
 quality risks. Real time needs about a third fewer bytes, which means a smaller text model: at 4 bits its weights
 alone take 66 ms of the 133 ms on an idle bus, and the bus is not idle.
 
+### Fewer text-model bytes (ideas, 2026-12-24; nothing started)
+
+The text model's 1.9 GB is nearly half of the frame's bytes, and real time needs it cut by roughly 35-40% (its chain
+alone is about 130 ms with no codec running). The bit width is at the floor: the NPU's smallest format is 4-bit, so
+3-bit or 2-bit weights would still be read as 4-bit. What is left is removing weights. About 60% of them are the
+three feed-forward matrices of each layer (2560x9216, 32 layers).
+
+| Idea | Bytes saved | Risk |
+|---|---|---|
+| Skip the layers the output depends on least | about 3% a layer; 6-8 layers give 19-25% | published results on text models: 10-25% of layers with moderate loss; here the audio output must stay stable too |
+| Narrow the feed-forward blocks: drop the least-used hidden units, re-fit `ffn_down` on the captured activations | 30% of the units give about 18% | noticeable loss without fine-tuning |
+| Low-rank factors (activation-aware SVD) | perhaps 15-20% | LLM weights are not very low-rank; stacks badly with 4-bit |
+| A Haru on a smaller backbone | 50% or more | only the model's authors can train it; not checked whether one exists |
+
+Without fine-tuning the odds that speech stays intelligible at 35-40% are low; with fine-tuning it is a training
+project (GPU, speech data), not a port.
+
+A bounded first step, about two days, if this is taken up again: with the teacher-forcing setup, skip each of the 32
+layers in turn and zero the least-used 10/20/30% of feed-forward units, record the drift from the CPU reference,
+and combine the cheapest removals until the drift reaches today's 4-bit configuration. That gives bytes saved
+against accuracy lost before any speed work.
+
+Decision (user, 2026-12-24): stop here; the work is saved as it stands.
+
 ## What is on the board
 
 - `~/haru/speech.cpp`: speech.cpp d3eba60 with the patches applied, built in `build/` (`speech`, `haru-timing`).
