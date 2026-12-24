@@ -1,0 +1,61 @@
+  reply 3: 1 of 92 words, words differ
+    text : A robot named Unit-7 was built to clean floors, but one rainy afternoon it stumbled upon a cookbook in the attic. Curious, it opened the book and tried the firs
+    heard: A robot named Unit 7 was built to clean floors, but one rainy afternoon, and it stumbled upon a cookbook in the attic. Curious, it opened the book and tried the
+fix-rt.log: replies 12 (transcripts 12), with differences 1, words 1/441
+
+== end-of-text decision, 12 replies recorded on omni-npu and replayed (replay.sh st "1 2" "1 2 3 4 5 6" omni-npu q8cpu w4a8-q8)
+seed 1 q1
+  omni-npu (recorded)    end TEXT_END text_end 1.000 im_end 0.000 | highest im_end before the end 0.000 (text_end 0.000) | text slots 21
+  q8cpu                  end TEXT_END text_end 1.000 im_end 0.000 | highest im_end before the end 0.000 (text_end 0.000) | text slots 21
+  w4a8-q8                end TEXT_END text_end 1.000 im_end 0.000 | highest im_end before the end 0.000 (text_end 0.000) | text slots 21
+seed 2 q1
+  omni-npu (recorded)    end TEXT_END text_end 0.999 im_end 0.000 | highest im_end before the end 0.000 (text_end 0.000) | text slots 21
+  q8cpu                  end TEXT_END text_end 0.999 im_end 0.000 | highest im_end before the end 0.000 (text_end 0.000) | text slots 21
+  w4a8-q8                end TEXT_END text_end 1.000 im_end 0.000 | highest im_end before the end 0.000 (text_end 0.000) | text slots 21
+seed 1 q2
+  omni-npu (recorded)    end TEXT_END text_end 1.000 im_end 0.000 | highest im_end before the end 0.000 (text_end 0.000) | text slots 34
+  q8cpu                  end TEXT_END text_end 1.000 im_end 0.000 | highest im_end before the end 0.000 (text_end 0.000) | text slots 34
+  w4a8-q8                end TEXT_END text_end 0.983 im_end 0.010 | highest im_end before the end 0.000 (text_end 0.000) | text slots 34
+seed 2 q2
+  omni-npu (recorded)    end TEXT_END text_end 0.827 im_end 0.126 | highest im_end before the end 0.000 (text_end 0.000) | text slots 45
+  q8cpu                  end TEXT_END text_end 0.985 im_end 0.015 | highest im_end before the end 0.000 (text_end 0.000) | text slots 45
+  w4a8-q8                end TEXT_END text_end 0.982 im_end 0.018 | highest im_end before the end 0.000 (text_end 0.001) | text slots 45
+seed 1 q3
+  omni-npu (recorded)    end TEXT_END text_end 0.999 im_end 0.000 | highest im_end before the end 0.000 (text_end 0.011) | text slots 89
+  q8cpu                  end TEXT_END text_end 1.000 im_end 0.000 | highest im_end before the end 0.000 (text_end 0.548) | text slots 89
+  w4a8-q8                end TEXT_END text_end 0.986 im_end 0.000 | highest im_end before the end 0.000 (text_end 0.126) | text slots 89
+seed 2 q3
+  omni-npu (recorded)    end TEXT_END text_end 1.000 im_end 0.000 | highest im_end before the end 0.000 (text_end 0.000) | text slots 88
+  q8cpu                  end TEXT_END text_end 1.000 im_end 0.000 | highest im_end before the end 0.000 (text_end 0.000) | text slots 88
+  w4a8-q8                end TEXT_END text_end 0.995 im_end 0.000 | highest im_end before the end 0.000 (text_end 0.000) | text slots 88
+seed 1 q4
+  omni-npu (recorded)    end TEXT_END text_end 0.965 im_end 0.027 | highest im_end before the end 0.007 (text_end 0.132) | text slots 72
+  q8cpu                  end TEXT_END text_end 0.993 im_end 0.005 | highest im_end before the end 0.001 (text_end 0.051) | text slots 72
+  w4a8-q8                end TEXT_END text_end 0.909 im_end 0.003 | highest im_end before the end 0.000 (text_end 0.016) | text slots 72
+seed 2 q4
+  omni-npu (recorded)    end TEXT_END text_end 0.692 im_end 0.003 | highest im_end before the end 0.000 (text_end 0.000) | text slots 36
+  q8cpu                  end TEXT_END text_end 0.945 im_end 0.000 | highest im_end before the end 0.000 (text_end 0.000) | text slots 36
+  w4a8-q8                end TEXT_END text_end 0.107 im_end 0.000 | highest im_end before the end 0.000 (text_end 0.000) | text slots 36
+seed 1 q5
+  omni-npu (recorded)    end TEXT_END text_end 0.980 im_end 0.000 | highest im_end before the end 0.000 (text_end 0.000) | text slots 50
+  q8cpu                  end TEXT_END text_end 1.000 im_end 0.000 | highest im_end before the end 0.000 (text_end 0.000) | text slots 50
+  w4a8-q8                end TEXT_END text_end 0.991 im_end 0.000 | highest im_end before the end 0.000 (text_end 0.000) | text slots 50
+seed 2 q5
+  omni-npu (recorded)    end TEXT_END text_end 0.967 im_end 0.000 | highest im_end before the end 0.000 (text_end 0.000) | text slots 50
+  q8cpu                  end TEXT_END text_end 0.911 im_end 0.000 | highest im_end before the end 0.000 (text_end 0.000) | text slots 50
+  w4a8-q8                end TEXT_END text_end 0.887 im_end 0.000 | highest im_end before the end 0.000 (text_end 0.000) | text slots 50
+seed 1 q6
+  omni-npu (recorded)    end TEXT_END text_end 0.697 im_end 0.049 | highest im_end before the end 0.000 (text_end 0.000) | text slots 20
+  q8cpu                  end TEXT_END text_end 0.776 im_end 0.007 | highest im_end before the end 0.000 (text_end 0.000) | text slots 20
+  w4a8-q8                end TEXT_END text_end 0.469 im_end 0.163 | highest im_end before the end 0.000 (text_end 0.000) | text slots 20
+seed 2 q6
+  omni-npu (recorded)    end TEXT_END text_end 1.000 im_end 0.000 | highest im_end before the end 0.000 (text_end 0.000) | text slots 20
+  q8cpu                  end TEXT_END text_end 1.000 im_end 0.000 | highest im_end before the end 0.000 (text_end 0.000) | text slots 20
+  w4a8-q8                end TEXT_END text_end 1.000 im_end 0.000 | highest im_end before the end 0.000 (text_end 0.000) | text slots 20
+
+== the failing reply (--seed 3, question 4) replayed
+omni-npu: txtlog pos 263 slots 4 sampled 124900 p_sampled 5.604e-01 p_text_end 4.295e-01 p_im_end 5.604e-01 top 124900 IM_END
+q8cpu: txtlog pos 263 slots 4 sampled 124900 p_sampled 1.003e-01 p_text_end 8.872e-01 p_im_end 1.003e-01 top 125014 IM_END
+cpu: txtlog pos 263 slots 4 sampled 124900 p_sampled 7.309e-03 p_text_end 9.896e-01 p_im_end 7.309e-03 top 125014 IM_END
+w8a8-q8: txtlog pos 263 slots 4 sampled 124900 p_sampled 3.398e-02 p_text_end 9.495e-01 p_im_end 3.398e-02 top 125014 IM_END
+w4a8-q8: txtlog pos 263 slots 4 sampled 124900 p_sampled 5.998e-02 p_text_end 6.829e-01 p_im_end 5.998e-02 top 125014 IM_END

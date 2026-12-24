@@ -14,7 +14,7 @@ first audio 0.5–0.9 s after the user stops speaking. The CPU alone reaches 0.7
 | Realtime spoken reply, the same six as one conversation (NPU: three runs) | 0.78–0.91× | **1.18–1.33×** |
 | Longest wait a player would have for audio (single / conversation) | 6.1 s / 5.0 s | 0.01 s / 0.08 s |
 | First audio after the end of speech | 0.66–0.79 s | 0.49–0.91 s |
-| Realtime replies whose audio stopped before the text was finished | 0 of 12 | 2 of 48 (see [Limits](#limits-and-what-is-not-done)) |
+| Realtime replies whose audio stopped before the text was finished | 0 of 12 | 2 of 48 before the guard, 0 of 48 with it (see [Replies that stopped speaking early](#replies-that-stopped-speaking-early)) |
 | Spoken command → tool call, realtime | 3.0–5.0 s | 1.2–2.7 s |
 | Tool calls, 7 commands (spoken / typed) | 7/7, 7/7 | 7/7, 7/7 |
 | Speech recognition, 13 recordings, 118 words | 1 word differs ("30%" for "thirty percent") | the same |
@@ -256,15 +256,60 @@ The LFM3 and Gemma-4 guard suites were run against this build:
 Both were run with `RK_DIR='~/rk-llama.cpp-omni' RKNPU_BOARD=rk3588`. The LFM3 suite needs `llama-mtmd-cli` built
 in the checkout.
 
+## Replies that stopped speaking early
+
+In the second speed round 2 of 48 realtime replies ended their audio after the first clause while the text was
+complete. A third one was caught with a fixed seed (`--seed 3`, question 4), which makes it replayable.
+
+**What happens.** A spoken reply is written in blocks: six text tokens, twelve audio frames, and so on. When the
+text is finished the model writes `<|text_end|>` and speaks the rest; the audio is several seconds behind the text
+at that point. In the failing replies the model wrote `<|im_end|>` (end of turn) in that slot instead. The reference
+implementation ends the turn there, and so does this one, so the speech still owed was never generated: 9.6 s of
+audio for a 50-word text that needs 21.5 s. No end-of-audio code was involved: `LFM3A_EOS_LOG=1` shows a stray
+end code has a chance of about 1e-7 per frame during speech, and a real ending has all four codebooks of the first
+pass at 1.0.
+
+**Why.** The same tokens and audio frames were replayed through other backbone configurations
+(`LFM3A_TRACE_OUT` / `LFM3A_TRACE_IN`), reading the probabilities at the slot where the turn ended:
+
+| Backbone | `<\|text_end\|>` | `<\|im_end\|>` |
+|---|---|---|
+| Q8_0 on the CPU | 0.887 | 0.100 |
+| Q4_0 on the CPU | 0.990 | 0.007 |
+| NPU, 8-bit weights and activations | 0.950 | 0.034 |
+| NPU, 4-bit weights by plain rounding, 8-bit activations | 0.683 | 0.060 |
+| NPU, 4-bit GPTQ weights, 8-bit activations (the kept configuration) | 0.430 | **0.560** |
+
+Text tokens are picked greedily, so 0.56 against 0.43 ends the turn. Over 12 replies that ended normally (seeds 1
+and 2, six questions), the probability of `<|im_end|>` in that slot was on average 0.2% on the Q8_0 CPU backbone
+(highest 1.5%), 1.7% with the GPTQ codes (highest 12.6%) and 1.6% with plain 4-bit rounding (highest 16.3%). So the
+model itself leaves the choice slightly open, and the error of 4-bit weights makes `<|im_end|>` about ten times
+more likely, whichever way the 4 bits are chosen. Three early endings in about 100 replies fit that.
+
+**What is done.** `LFM3A_FINISH_SPEECH=1` takes an `<|im_end|>` inside a speech block, before `<|text_end|>`, as
+`<|text_end|>`: the text ends and the speech of the written text is finished. It is off by default (the reference
+behaviour) and set in `omni-npu.env`, `omni-npu-p2.env` and `omni-npu-c1.env`.
+
+**Checked with the guard on.** The failing reply (`--seed 3`, question 4) now has 21.5 s of audio, its transcript
+equals the 50-word text and it ends with an end-of-audio frame. Seeds 3, 5 and 6 (36 replies): every reply ends
+with an end-of-audio frame after `<|text_end|>`. A full `rteval.sh omni-npu`: 12 replies, none cut off, 1 of 441
+words heard differently, 1.24–1.35× single and 1.21–1.29× in the conversation. `agent.sh omni-npu`: tool calls
+7/7 spoken, 7/7 typed, 6 of 6 realtime commands called their tool. Files: `results/early-end-*.txt`.
+
+**Not done.** The guard was not run on the CPU configurations. A reply whose text itself is cut short by an early
+`<|im_end|>` in the middle of a sentence would be spoken as written; that was not seen (the highest probability of
+`<|im_end|>` away from the end of the text was 0.26 in the failing reply, below the word that was chosen).
+
+
 ## Limits and what is not done
 
 - **Voice quality is not measured here.** Word errors measure intelligibility. The audio of both rounds is in
   `omni-audio/` on the workstation for listening (not in the repository).
-- **Some replies stop speaking early.** In 2 of the 48 NPU realtime replies of the second round the audio ended
-  after the first sentence while the text went on ("Keep a consistent sleep schedule." of a three-part answer). The
-  depthformer sampled the end-of-audio code. It is not caused by the round's changes (they leave the audio
-  byte-identical, see above). It was not seen in the 12 CPU replies or the 12 NPU replies of the first round; the
-  samples are too small to say whether the NPU configuration makes it more frequent. Not investigated.
+- **Replies that stopped speaking early: cause found, worked around, not cured.** See
+  [Replies that stopped speaking early](#replies-that-stopped-speaking-early). The workaround
+  (`LFM3A_FINISH_SPEECH=1`, set in the NPU configurations) finishes the speech; the 4-bit backbone still makes the
+  wrong choice of token about once in 30 replies, and new GPTQ codes calibrated on spoken conversations (not only
+  wikitext) are the untested cure.
 - **The two-pass option is not validated by ear.** It gives 1.26–1.49× and the same word errors, but the model
   was trained with three passes.
 - **The interleaved phase** (six text slots of 40 ms between every twelve audio frames) is still the slowest part:
@@ -290,6 +335,8 @@ All scripts are in `scripts/`; copy them to `~/omni-tests` on the board. Results
 | Step | Command (board, in `~/omni-tests`) |
 |---|---|
 | Build | `scripts/sync.sh` from the repository root (copies changed files, builds `llama-tts`, `llama-server`, `llama-bench`) |
+| End-code and end-of-text log of every reply, by seed | `hunt.sh omni-npu <tag> <seeds…>`, then `eosstat.py hunt/<tag>-s<seed>.eos` |
+| A reply recorded and replayed on other backbones | `replay.sh <tag> "<seeds>" "<questions>" omni-npu q8cpu w4a8-q8`, then `endstat.py <tag> omni-npu q8cpu w4a8-q8` |
 | GPTQ codes (30 min) | `taskset -c 4-7 env OMP_NUM_THREADS=4 ~/w4sim/gptq-w4 $M/LFM3-Omni-2B-Q8_0.gguf ~/omni-tests/w4-gptq --gptq --target $M/LFM3-Omni-2B-Q4_0.gguf --calib-model $M/LFM3-Omni-2B-Q8_0.gguf --calib-text ~/wikitext-2-raw/wiki.train.raw --chunks 64` |
 | Speech check | `CFGS="cpu omni-npu" SEEDS="1 2" ./ttseval.sh` |
 | Stage times of one sentence | `./bench.sh <tag> 3`, with any switch in front, e.g. `LFM3A_CODEC_FRAMES=1 ./bench.sh c1 3`; `python3 wavdiff.py a.wav b.wav` compares two results |

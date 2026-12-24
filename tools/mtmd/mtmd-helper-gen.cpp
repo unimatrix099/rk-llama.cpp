@@ -2063,6 +2063,32 @@ public:
         g_lfm3a_prof.pos = pos;
         const bool interleaving = mode == MODE_MIXED;
         if (next_is_text()) {
+            llama_token forced = sampled;
+            trace_peek(&forced);
+            static const bool eos_log = std::getenv("LFM3A_EOS_LOG") != nullptr && std::atoi(std::getenv("LFM3A_EOS_LOG")) != 0;
+            if (eos_log && interleaving) {
+                // the model's own probabilities (temperature 1) of the two tokens that end the text
+                const float * lg = llama_get_logits_ith(lctx, -1);
+                const int n_tok = llama_vocab_n_tokens(vocab);
+                const float lmax = *std::max_element(lg, lg + n_tok);
+                double sum = 0.0;
+                for (int v = 0; v < n_tok; v++) {
+                    sum += std::exp((double) (lg[v] - lmax));
+                }
+                const double p_te = std::exp((double) (lg[tok_text_end] - lmax)) / sum;
+                const double p_ie = std::exp((double) (lg[tok_im_end] - lmax)) / sum;
+                fprintf(stderr, "txtlog pos %d slots %d sampled %d p_sampled %.3e p_text_end %.3e p_im_end %.3e top %d%s\n", (int) pos, slots_left,
+                        (int) forced, std::exp((double) (lg[forced] - lmax)) / sum, p_te, p_ie,
+                        (int) (std::max_element(lg, lg + n_tok) - lg), forced == tok_im_end ? " IM_END" : forced == tok_text_end ? " TEXT_END" : "");
+            }
+            trace_step(&sampled, nullptr);
+            // LFM3A_FINISH_SPEECH=1: <|im_end|> inside an interleaved block, before <|text_end|>, is taken as <|text_end|>,
+            // so the speech of the text already written is finished instead of cut off. the reference ends the turn
+            // there; a backbone with 4-bit GPTQ codes picks <|im_end|> where the 8-bit one picks <|text_end|>
+            static const bool finish_speech = std::getenv("LFM3A_FINISH_SPEECH") != nullptr && std::atoi(std::getenv("LFM3A_FINISH_SPEECH")) != 0;
+            if (finish_speech && interleaving && !text_done && sampled == tok_im_end) {
+                sampled = tok_text_end;
+            }
             // <|im_end|> ends the response in any text slot, <|text_end|> outside an interleaved block too
             if (sampled == tok_im_end || (!interleaving && sampled == tok_text_end)) {
                 *out_stop    = true;
@@ -2259,8 +2285,18 @@ private:
             }
             return v;
         }();
+        // LFM3A_EOS_LOG=1: per frame, the probability of the end-of-audio code in every codebook
+        static const bool eos_log = std::getenv("LFM3A_EOS_LOG") != nullptr && std::atoi(std::getenv("LFM3A_EOS_LOG")) != 0;
+        double p_eos[n_cb] = {};
+        int    pass_of[n_cb] = {};
+        bool   got_eos[n_cb] = {};
+        std::vector<int32_t> forced_codes;
+        const bool replay = trace_in != nullptr && trace_step(nullptr, &forced_codes);
         int k = 0;
-        for (int n_pick : sched) {
+        for (const int & n_pick : sched) {
+            if (replay) {
+                break;
+            }
             const int n_rows = head_picked ? n_pick : n_cb;
             if (head_picked) {
                 for (int j = 0; j < n_pick; j++) {
@@ -2286,15 +2322,56 @@ private:
                 float * l = logits.data() + row * n_vocab;
                 apply_rep_penalty(l, n_vocab, i);
                 picked[(size_t) j] = sample(l, n_vocab);
+                if (eos_log) {
+                    // the probability of the end code under the sampling distribution (no top-k in the log)
+                    const float lmax = *std::max_element(l, l + n_vocab);
+                    double sum = 0.0;
+                    for (size_t v = 0; v < n_vocab; v++) {
+                        sum += std::exp((double) (l[v] - lmax) / (temp > 0.0f ? temp : 1.0f));
+                    }
+                    p_eos[(size_t) i] = std::exp((double) (l[n_vocab - 1] - lmax) / (temp > 0.0f ? temp : 1.0f)) / sum;
+                    pass_of[(size_t) i] = (int) (&n_pick - sched.data());
+                    got_eos[(size_t) i] = picked[(size_t) j] == (int32_t) n_vocab - 1;
+                }
             }
             for (int j = 0; j < n_pick; j++) {
                 codes[(size_t) order[(size_t) (k - n_pick + j)]] = picked[(size_t) j];
             }
         }
 
+        if (replay) {
+            codes   = forced_codes;
+            n_vocab = 2017;
+        } else if (trace_out) {
+            fprintf(trace_out, "A");
+            for (int32_t c : codes) {
+                fprintf(trace_out, " %d", c);
+            }
+            fprintf(trace_out, "\n");
+            fflush(trace_out);
+        }
         // the last code of every codebook ends the audio
         const int32_t eos = (int32_t) n_vocab - 1;
         *is_eos = std::find(codes.begin(), codes.end(), eos) != codes.end();
+        if (eos_log) {
+            double keep = 1.0, pmax = 0.0;
+            int n_got = 0;
+            std::string detail;
+            for (int i = 0; i < n_cb; i++) {
+                // only the first pass is unconditioned by sampled end codes
+                if (pass_of[i] == 0) {
+                    keep *= 1.0 - p_eos[i];
+                }
+                pmax   = std::max(pmax, p_eos[i]);
+                n_got += got_eos[i];
+                char buf[64];
+                snprintf(buf, sizeof(buf), " %d:%.2e%s", pass_of[i], p_eos[i], got_eos[i] ? "*" : "");
+                detail += buf;
+            }
+            fprintf(stderr, "eoslog pos %d mode %d text_done %d slots %d frames %zu eos %d n_got %d pmax %.3e hazard1 %.3e |%s\n",
+                    (int) pos, (int) mode, (int) text_done, slots_left, hist.size() / n_cb, (int) *is_eos, n_got, pmax, 1.0 - keep,
+                    (*is_eos || pmax > 1e-4) ? detail.c_str() : "");
+        }
         if (*is_eos) {
             codes.assign(n_cb, eos);
             if (!continuing) {
@@ -2311,6 +2388,58 @@ private:
         fb_buf.assign(out.embd, out.embd + n_embd);
         *fb = fb_buf.data();
         return true;
+    }
+
+    // LFM3A_TRACE_OUT=file records the text tokens and code frames of the responses, LFM3A_TRACE_IN=file forces them
+    // (to read the logits of another backbone configuration on the same sequence)
+    // one file per process: the responses follow each other in it
+    static FILE * trace_file(const char * env, const char * how) {
+        const char * path = std::getenv(env);
+        return path ? fopen(path, how) : nullptr;
+    }
+    FILE * trace_out = []() { static FILE * f = trace_file("LFM3A_TRACE_OUT", "w"); return f; }();
+    FILE * trace_in  = []() { static FILE * f = trace_file("LFM3A_TRACE_IN", "r"); return f; }();
+    char   trace_line[256] = {};
+    bool   trace_have = false;
+
+    bool trace_next() {
+        if (!trace_have && trace_in) {
+            trace_have = fgets(trace_line, sizeof(trace_line), trace_in) != nullptr;
+        }
+        return trace_have;
+    }
+
+    void trace_peek(llama_token * tok) {
+        if (trace_next() && trace_line[0] == 'T') {
+            *tok = (llama_token) std::atoi(trace_line + 2);
+        }
+    }
+
+    // text slot: tok is replaced by the recorded token, or recorded. audio slot: the recorded codes, false without
+    bool trace_step(llama_token * tok, std::vector<int32_t> * codes_out) {
+        if (trace_in) {
+            if (!trace_next() || trace_line[0] != (tok ? 'T' : 'A')) {
+                fprintf(stderr, "trace: out of step at pos %d\n", (int) pos);
+                return false;
+            }
+            trace_have = false;
+            if (tok) {
+                *tok = (llama_token) std::atoi(trace_line + 2);
+            } else {
+                const char * c = trace_line + 1;
+                char * end = nullptr;
+                for (int i = 0; i < n_cb; i++) {
+                    codes_out->push_back((int32_t) std::strtol(c, &end, 10));
+                    c = end;
+                }
+            }
+            return true;
+        }
+        if (trace_out && tok) {
+            fprintf(trace_out, "T %d\n", (int) *tok);
+            fflush(trace_out);
+        }
+        return false;
     }
 
     // CTRL penalty over the codes codebook cb took in the last rep_window frames
