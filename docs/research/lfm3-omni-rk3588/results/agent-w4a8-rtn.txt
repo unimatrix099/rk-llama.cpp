@@ -1,0 +1,42 @@
+up after 32s, RSS 2809 MiB
+[asr] cmd0:  3.40s -> 'Turn on the kitchen lights.' (said: 'Turn on the kitchen lights.')
+[asr] cmd1:  1.17s -> 'Set a timer for 10 minutes for the pasta.' (said: 'Set a timer for ten minutes for the pasta.')
+[asr] cmd2:  0.90s -> "What's the weather going to be like in Bucharest tomorrow?" (said: "What's the weather going to be like in Bucharest tomorrow?")
+[asr] cmd3:  0.69s -> 'Dim the bedroom light to 30 percent.' (said: 'Dim the bedroom light to thirty percent.')
+[asr] cmd4:  0.61s -> 'Play some jazz.' (said: 'Play some jazz.')
+[asr] cmd5:  0.66s -> 'Switch off the lights in the living room.' (said: 'Switch off the lights in the living room.')
+[asr] cmd6:  0.67s -> 'There are 120 minutes in two hours.' (said: 'How many minutes are there in two hours?')
+[voice-tools] PASS  3.72s | 'Turn on the kitchen lights.' -> set_light({"room":"kitchen","state":"on"}) | prompt 344 tok 2.66s (129.4 t/s), gen 26 tok (24.2 t/s)
+[voice-tools] PASS  1.39s | 'Set a timer for ten minutes for the pasta.' -> set_timer({"minutes":10,"label":"pasta"}) | prompt 48 tok 0.39s (124.5 t/s), gen 25 tok (24.1 t/s)
+[voice-tools] PASS  1.54s | "What's the weather going to be like in Bucharest tomorrow?" -> get_weather({"city":"Bucharest","day":"tomorrow"}) | prompt 52 tok 0.40s (128.6 t/s), gen 28 tok (24.1 t/s)
+[voice-tools] PASS  1.77s | 'Dim the bedroom light to thirty percent.' -> set_light({"room":"bedroom","state":"on","brightness":30}) | prompt 44 tok 0.34s (130.3 t/s), gen 35 tok (24.0 t/s)
+[voice-tools] PASS  1.04s | 'Play some jazz.' -> play_music({"query":"jazz"}) | prompt 28 tok 0.27s (102.0 t/s), gen 19 tok (23.9 t/s)
+[voice-tools] PASS  1.40s | 'Switch off the lights in the living room.' -> set_light({"room":"living room","state":"off"}) | prompt 40 tok 0.34s (116.4 t/s), gen 26 tok (23.9 t/s)
+[voice-tools] FAIL  1.35s | 'How many minutes are there in two hours?' -> text: '' calls=[{'type': 'function', 'function': {'name': 'set_timer', 'arguments': '{"minutes":120,"label":"2 hours"}'}, 'id': 'YpdJbFz5UJXk1Y0HaHPzkYrC0o5uIsgH'}] | prompt 44 tok 0.33s (131.8 t/s), gen 25 tok (23.9 t/s)
+[voice-tools] tool-call score: 6/7
+[text-tools] PASS  1.22s | 'Turn on the kitchen lights.' -> set_light({"room":"kitchen","state":"on"}) | prompt 16 tok 0.14s (110.7 t/s), gen 26 tok (23.8 t/s)
+[text-tools] PASS  1.15s | 'Set a timer for ten minutes for the pasta.' -> set_timer({"minutes":10,"label":"pasta"}) | prompt 20 tok 0.14s (138.5 t/s), gen 25 tok (23.9 t/s)
+[text-tools] PASS  1.30s | "What's the weather going to be like in Bucharest tomorrow?" -> get_weather({"city":"Bucharest","day":"tomorrow"}) | prompt 23 tok 0.17s (135.9 t/s), gen 28 tok (23.9 t/s)
+[text-tools] PASS  1.56s | 'Dim the bedroom light to thirty percent.' -> set_light({"room":"bedroom","state":"on","brightness":30}) | prompt 18 tok 0.14s (127.3 t/s), gen 35 tok (24.0 t/s)
+[text-tools] PASS  0.89s | 'Play some jazz.' -> play_music({"query":"jazz"}) | prompt 14 tok 0.13s (108.1 t/s), gen 19 tok (23.9 t/s)
+[text-tools] PASS  1.19s | 'Switch off the lights in the living room.' -> set_light({"room":"living room","state":"off"}) | prompt 19 tok 0.14s (132.3 t/s), gen 26 tok (24.1 t/s)
+[text-tools] FAIL  1.15s | 'How many minutes are there in two hours?' -> text: '' calls=[{'type': 'function', 'function': {'name': 'set_timer', 'arguments': '{"minutes":120,"label":"Two hours"}'}, 'id': 'IUAigqDNFmugf0R00K0YEK3U7GIjKoni'}] | prompt 19 tok 0.14s (132.9 t/s), gen 25 tok (24.0 t/s)
+[text-tools] tool-call score: 6/7
+[vision] pizza: 16.03s total | prompt 692 tok 13.19s (52.4 t/s), gen 65 tok (23.3 t/s)
+         -> A freshly baked Margherita-style pizza sits on a round white plate, featuring a thick, golden-brown crust with charred spots and a glossy red tomato base topped with melted white cheese and fresh green basil leaves. The pizza is presented against a plain white background, highlighting its rustic, wo
+[vision] wall:  8.97s total | prompt 529 tok 7.66s (69.1 t/s), gen 31 tok (23.8 t/s)
+         -> The photo was probably taken at the Great Wall of China, which winds across a green hillside in a landscape typical of the wall's northern sections.
+[vision] moon: 12.39s total | prompt 661 tok 10.89s (60.7 t/s), gen 34 tok (23.3 t/s)
+         -> An astronaut in a white spacesuit relaxes on a lunar surface, holding a green beer bottle while Earth and the dark star-filled sky are visible in the background.
+[vision] cats:  8.45s total | prompt 326 tok 3.69s (88.3 t/s), gen 114 tok (23.9 t/s)
+         -> There are **no animals** in this picture. The image is a printed front page of *The New York Times* (July 21, 1969), and the only living subject shown is a black‑and‑white photograph in the center of the page, which depicts **astronauts (people)** walking on the Moon and planting a flag—i.e., humans
+[realtime-tools] speech 1.76s (streamed in 1.78s) | after end of speech: first text/call 2.60s, first audio -, done 2.60s | audio out 0.00s | calls=['set_light({"room":"kitchen","state":"on"})'] text=''
+[realtime-tools] speech 2.88s (streamed in 2.92s) | after end of speech: first text/call 1.18s, first audio -, done 1.18s | audio out 0.00s | calls=['set_timer({"minutes":10,"label":"pasta"})'] text=''
+[realtime-tools] speech 3.20s (streamed in 3.24s) | after end of speech: first text/call 1.31s, first audio -, done 1.31s | audio out 0.00s | calls=['get_weather({"city":"Bucharest","day":"tomorrow"})'] text=''
+[realtime-tools] speech 2.56s (streamed in 2.60s) | after end of speech: first text/call 1.58s, first audio -, done 1.58s | audio out 0.00s | calls=['set_light({"room":"bedroom","state":"on","brightness":30})'] text=''
+[realtime-tools] speech 1.28s (streamed in 1.30s) | after end of speech: first text/call 1.80s, first audio -, done 1.80s | audio out 0.00s | calls=['play_music({"query":"jazz"})'] text=''
+[realtime-tools] speech 2.24s (streamed in 2.27s) | after end of speech: first text/call 1.32s, first audio -, done 1.32s | audio out 0.00s | calls=['set_light({"room":"living room","state":"off"})'] text=''
+[realtime-tools] speech 2.56s (streamed in 2.60s) | after end of speech: first text/call 1.18s, first audio -, done 1.18s | audio out 0.00s | calls=['set_timer({"minutes":120,"label":"2 hours"})'] text=''
+[realtime-speak] speech 3.20s (streamed in 3.22s) | after end of speech: first text/call 0.23s, first audio 0.58s, done 5.72s | audio out 6.24s (gen RTF 0.82) | calls=[] text='This is a baked good, likely bread or cookies, and it looks ready to eat.'
+[realtime-speak] speech 2.56s (streamed in 2.58s) | after end of speech: first text/call 0.20s, first audio 0.45s, done 2.90s | audio out 3.20s (gen RTF 0.76) | calls=[] text='Two hours is 120 minutes.'
+== peak RSS: VmHWM:	 4785412 kB

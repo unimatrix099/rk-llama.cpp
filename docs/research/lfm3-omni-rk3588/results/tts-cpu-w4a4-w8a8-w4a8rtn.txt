@@ -1,0 +1,44 @@
+cpu        t1 s1 err  0/24 frames  106 gen   9.54s | asr: The quick brown fox jumps over the lazy dog, and then it runs back home through the quiet forest before the sun goes down.
+cpu        t2 s1 err  0/17 frames   66 gen   5.90s | asr: Your timer for the pasta is set to ten minutes, and I turned the kitchen light on.
+cpu        t3 s1 err  0/18 frames   86 gen   7.67s | asr: Tomorrow in Bucharest, it will be cloudy in the morning, with light rain after four in the afternoon.
+cpu        t4 s1 err  0/17 frames   76 gen   7.00s | asr: There are 120 minutes in two hours, so you have plenty of time to finish.
+cpu        t5 s1 err  0/16 frames   70 gen   6.29s | asr: Please remember to water the plants on the balcony and close the window before you leave.
+cpu        t6 s1 err  0/17 frames   70 gen   6.25s | asr: I could not find that song, but I can play some jazz from your favorite playlist instead.
+cpu        t7 s1 err  0/14 frames   64 gen   5.89s | asr: The train to the airport leaves from platform seven at a quarter past nine.
+cpu        t8 s1 err  0/19 frames   92 gen   8.30s | asr: To make the dough, mix flour, water, salt, and a little yeast, then let it rest for an hour.
+cpu        t9 s1 err  0/16 frames   64 gen   5.71s | asr: The living room light is off now, and the bedroom light is set to thirty percent.
+cpu        t10 s1 err  0/18 frames   88 gen   7.90s | asr: Scientists measured the temperature of the lake every morning for three years, and published the results last week.
+== cpu        runs 10 words 176 WER 0.0%  frames 782 in 70.5s = 11.10 frames/s = 0.89x real time (generation only)
+w4a4       t1 s1 err  0/24 frames  120 gen   8.33s | asr: The quick brown fox jumps over the lazy dog, and then it runs back home through the quiet forest before the sun goes down.
+w4a4       t2 s1 err  1/17 frames   74 gen   5.35s | asr: Your timer for the pasta is set to ten minutes, and I turn the kitchen light on.
+w4a4       t3 s1 err  0/18 frames   72 gen   5.08s | asr: Tomorrow in Bucharest, it will be cloudy in the morning, with light rain after four in the afternoon.
+w4a4       t4 s1 err  0/17 frames   80 gen   5.58s | asr: There are 120 minutes in two hours, so you have plenty of time to finish.
+w4a4       t5 s1 err  0/16 frames   74 gen   5.20s | asr: Please remember to water the plants on the balcony and close the window before you leave.
+w4a4       t6 s1 err  0/17 frames   75 gen   5.34s | asr: I could not find that song, but I can play some jazz from your favorite playlist instead.
+w4a4       t7 s1 err  0/14 frames   76 gen   5.42s | asr: The train to the airport leaves from platform 7 at a quarter past 9.
+w4a4       t8 s1 err  0/19 frames   90 gen   6.35s | asr: To make the dough, mix flour, water, salt, and a little yeast, then let it rest for an hour.
+w4a4       t9 s1 err  1/16 frames   68 gen   4.82s | asr: The living room light is off, and the bedroom light is set to thirty percent.
+w4a4       t10 s1 err  0/18 frames   92 gen   6.36s | asr: Scientists measured the temperature of the lake every morning for three years, and published the results last week.
+== w4a4       runs 10 words 176 WER 1.1%  frames 821 in 57.8s = 14.20 frames/s = 1.14x real time (generation only)
+w8a8       t1 s1 err  0/24 frames  106 gen   9.76s | asr: The quick brown fox jumps over the lazy dog, and then it runs back home through the quiet forest before the sun goes down.
+w8a8       t2 s1 err  0/17 frames   70 gen   6.58s | asr: Your timer for the pasta is set to ten minutes, and I turned the kitchen light on.
+w8a8       t3 s1 err  0/18 frames   82 gen   7.61s | asr: Tomorrow in Bucharest, it will be cloudy in the morning, with light rain after four in the afternoon.
+w8a8       t4 s1 err  0/17 frames   74 gen   6.81s | asr: There are 120 minutes in two hours, so you have plenty of time to finish.
+w8a8       t5 s1 err  0/16 frames   66 gen   6.19s | asr: Please remember to water the plants on the balcony, and close the window before you leave.
+w8a8       t6 s1 err  0/17 frames   74 gen   6.92s | asr: I could not find that song, but I can play some jazz from your favorite playlist instead.
+w8a8       t7 s1 err  0/14 frames   62 gen   5.80s | asr: The train to the airport leaves from platform seven at a quarter past nine.
+w8a8       t8 s1 err  0/19 frames   92 gen   8.51s | asr: To make the dough, mix flour, water, salt, and a little yeast, then let it rest for an hour.
+w8a8       t9 s1 err  0/16 frames   64 gen   6.00s | asr: The living room light is off now, and the bedroom light is set to thirty percent.
+w8a8       t10 s1 err  0/18 frames   88 gen   8.19s | asr: Scientists measured the temperature of the lake every morning for three years, and published the results last week.
+== w8a8       runs 10 words 176 WER 0.0%  frames 778 in 72.4s = 10.75 frames/s = 0.86x real time (generation only)
+w4a8       t1 s1 err  0/24 frames  118 gen   7.54s | asr: The quick brown fox jumps over the lazy dog, and then it runs back home through the quiet forest before the sun goes down.
+w4a8       t2 s1 err  0/17 frames   62 gen   4.08s | asr: Your timer for the pasta is set to ten minutes, and I turned the kitchen light on.
+w4a8       t3 s1 err  0/18 frames   80 gen   5.16s | asr: Tomorrow in Bucharest, it will be cloudy in the morning, with light rain after four in the afternoon.
+w4a8       t4 s1 err  0/17 frames   78 gen   5.14s | asr: There are 120 minutes in two hours, so you have plenty of time to finish.
+w4a8       t5 s1 err  0/16 frames   67 gen   4.50s | asr: Please remember to water the plants on the balcony and close the window before you leave.
+w4a8       t6 s1 err  0/17 frames   74 gen   4.98s | asr: I could not find that song, but I can play some jazz from your favorite playlist instead.
+w4a8       t7 s1 err  0/14 frames   66 gen   4.45s | asr: The train to the airport leaves from platform seven at a quarter past nine.
+w4a8       t8 s1 err  0/19 frames   90 gen   5.98s | asr: To make the dough, mix flour, water, salt, and a little yeast, then let it rest for an hour.
+w4a8       t9 s1 err  0/16 frames   68 gen   4.60s | asr: The living room light is off now, and the bedroom light is set to thirty percent.
+w4a8       t10 s1 err  0/18 frames   90 gen   6.01s | asr: Scientists measured the temperature of the lake every morning for three years, and published the results last week.
+== w4a8       runs 10 words 176 WER 0.0%  frames 793 in 52.4s = 15.12 frames/s = 1.21x real time (generation only)

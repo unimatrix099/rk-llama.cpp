@@ -1,0 +1,46 @@
+[100%] Built target llama-mtmd-cli
+#### cpu
+[asr] cmd0-female.wav  err  0/ 5 finish=stop tokens=7 -> 'Turn on the kitchen lights.'
+[asr] cmd1-female.wav  err  0/ 9 finish=stop tokens=12 -> 'Set a timer for 10 minutes for the pasta.'
+[asr] cmd2-female.wav  err  0/10 finish=stop tokens=14 -> "What's the weather going to be like in Bucharest tomorrow?"
+[asr] cmd3-female.wav  err  1/ 7 finish=stop tokens=9 -> 'Dim the bedroom light to 30%.'
+[asr] cmd4-female.wav  err  0/ 3 finish=stop tokens=5 -> 'Play some jazz.'
+[asr] cmd5-female.wav  err  0/ 8 finish=stop tokens=10 -> 'Switch off the lights in the living room.'
+[asr] cmd6-female.wav  err  0/ 8 finish=stop tokens=10 -> 'How many minutes are there in two hours?'
+[asr] q1.wav           err  0/12 finish=stop tokens=15 -> 'What is the capital of France, and what is it famous for?'
+[asr] q2.wav           err  0/11 finish=stop tokens=13 -> 'Can you explain in a few sentences how a rainbow forms?'
+[asr] q3.wav           err  0/12 finish=stop tokens=14 -> 'Tell me a short story about a robot who learns to cook.'
+[asr] q4.wav           err  0/12 finish=stop tokens=14 -> 'What should I pack for a weekend hiking trip in the mountains?'
+[asr] q5.wav           err  0/12 finish=stop tokens=14 -> 'Why is the sky blue during the day and red at sunset?'
+[asr] q6.wav           err  0/ 9 finish=stop tokens=11 -> 'Give me three tips for sleeping better at night.'
+== ASR word errors 1/118 = 0.8%
+#### omni-npu
+[asr] cmd0-female.wav  err  0/ 5 finish=stop tokens=7 -> 'Turn on the kitchen lights.'
+[asr] cmd1-female.wav  err  0/ 9 finish=stop tokens=12 -> 'Set a timer for 10 minutes for the pasta.'
+[asr] cmd2-female.wav  err  0/10 finish=stop tokens=14 -> "What's the weather going to be like in Bucharest tomorrow?"
+[asr] cmd3-female.wav  err  1/ 7 finish=stop tokens=9 -> 'Dim the bedroom light to 30%.'
+[asr] cmd4-female.wav  err  0/ 3 finish=stop tokens=5 -> 'Play some jazz.'
+[asr] cmd5-female.wav  err  0/ 8 finish=stop tokens=10 -> 'Switch off the lights in the living room.'
+[asr] cmd6-female.wav  err  0/ 8 finish=stop tokens=10 -> 'How many minutes are there in two hours?'
+[asr] q1.wav           err  0/12 finish=stop tokens=14 -> 'What is the capital of France and what is it famous for?'
+[asr] q2.wav           err  0/11 finish=stop tokens=13 -> 'Can you explain in a few sentences how a rainbow forms?'
+[asr] q3.wav           err  0/12 finish=stop tokens=14 -> 'Tell me a short story about a robot who learns to cook.'
+[asr] q4.wav           err  0/12 finish=stop tokens=14 -> 'What should I pack for a weekend hiking trip in the mountains?'
+[asr] q5.wav           err  0/12 finish=stop tokens=14 -> 'Why is the sky blue during the day and red at sunset?'
+[asr] q6.wav           err  0/ 9 finish=stop tokens=11 -> 'Give me three tips for sleeping better at night.'
+== ASR word errors 1/118 = 0.8%
+#### w4a8
+[asr] cmd0-female.wav  err  0/ 5 finish=stop tokens=7 -> 'Turn on the kitchen lights.'
+[asr] cmd1-female.wav  err  0/ 9 finish=stop tokens=12 -> 'Set a timer for 10 minutes for the pasta.'
+[asr] cmd2-female.wav  err  0/10 finish=stop tokens=14 -> "What's the weather going to be like in Bucharest tomorrow?"
+[asr] cmd3-female.wav  err  1/ 7 finish=stop tokens=9 -> 'Dim the bedroom light to 30%.'
+[asr] cmd4-female.wav  err  0/ 3 finish=stop tokens=5 -> 'Play some jazz.'
+[asr] cmd5-female.wav  err  0/ 8 finish=stop tokens=10 -> 'Switch off the lights in the living room.'
+[asr] cmd6-female.wav  err  0/ 8 finish=stop tokens=10 -> 'How many minutes are there in two hours?'
+[asr] q1.wav           err  0/12 finish=stop tokens=15 -> 'What is the capital of France, and what is it famous for?'
+[asr] q2.wav           err  0/11 finish=stop tokens=13 -> 'Can you explain in a few sentences how a rainbow forms?'
+[asr] q3.wav           err  0/12 finish=stop tokens=14 -> 'Tell me a short story about a robot who learns to cook.'
+[asr] q4.wav           err  0/12 finish=stop tokens=14 -> 'What should I pack for a weekend hiking trip in the mountains?'
+[asr] q5.wav           err  0/12 finish=stop tokens=14 -> 'Why is the sky blue during the day and red at sunset?'
+[asr] q6.wav           err  0/ 9 finish=stop tokens=11 -> 'Give me three tips for sleeping better at night.'
+== ASR word errors 1/118 = 0.8%

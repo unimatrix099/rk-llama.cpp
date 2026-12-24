@@ -1,0 +1,7 @@
+cpu        Mean    KLD:   0.169623 ±   0.005552 | Same top p: 80.931 ± 0.870 % | Mean PPL(Q)                   :  31.9819
+w4a4       Mean    KLD:   0.747688 ±   0.019149 | Same top p: 61.667 ± 1.077 % | Mean PPL(Q)                   :  42.6482
+w4a8       Mean    KLD:   0.607326 ±   0.016144 | Same top p: 64.755 ± 1.058 % | Mean PPL(Q)                   :  42.2238
+w4a8-q8    Mean    KLD:   0.369647 ±   0.009659 | Same top p: 70.000 ± 1.015 % | Mean PPL(Q)                   :  33.8216
+w8a8-q8    Mean    KLD:   0.030513 ±   0.000927 | Same top p: 91.618 ± 0.614 % | Mean PPL(Q)                   :  30.3460
+omni-npu   Mean    KLD:   0.212384 ±   0.006580 | Same top p: 77.647 ± 0.923 % | Mean PPL(Q)                   :  32.6885
+142 files written to /home/pi/omni-tests/w4-gptq in 1805 s
