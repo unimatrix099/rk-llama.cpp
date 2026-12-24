@@ -32,6 +32,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <regex>
 #include <vector>
 #include <tuple>
 #include <algorithm>
@@ -99,8 +100,33 @@ struct IOMMUDomainManager {
     }
 
     // Function for assigning the domain for the tensor of given size
-    int32_t assign_domain_memory(size_t size) {
+    // The domain RKNPU_NAME_DOMAINS gives the weight `name`, or -1
+    static int32_t named_domain(const char* name) {
+        static const std::vector<std::pair<std::string, int32_t>> rules = []() {
+            std::vector<std::pair<std::string, int32_t>> r;
+            const char* e = std::getenv("RKNPU_NAME_DOMAINS");
+            std::stringstream ss(e ? e : "");
+            std::string item;
+            while (std::getline(ss, item, ',')) {
+                const size_t eq = item.rfind('=');
+                if (eq != std::string::npos && eq > 0) r.emplace_back(item.substr(0, eq), (int32_t)std::atoi(item.c_str() + eq + 1));
+            }
+            return r;
+        }();
+        if (!name) return -1;
+        for (const auto& rule : rules) {
+            if (std::strncmp(name, rule.first.c_str(), rule.first.size()) == 0 && rule.second >= 0 && rule.second <= 15) return rule.second;
+        }
+        return -1;
+    }
+
+    int32_t assign_domain_memory(size_t size, int32_t preferred = -1) {
         std::lock_guard<std::mutex> lock(mutex);
+        if (preferred >= 0 && allowed_domains.empty() && domain_sizes[preferred] + size <= max_domain_size) {
+            domain_sizes[preferred] += size;
+            ensure_allocator_context(preferred);
+            return preferred;
+        }
 
         // Allocate strictly within the allowed domains
         if (!allowed_domains.empty()) {
@@ -363,10 +389,13 @@ struct ggml_backend_rknpu_buffer_context {
     // Per-tensor random sign vector for Hadamard Transform
     std::unordered_map<const struct ggml_tensor *, std::vector<float>> hadamard_s_vectors;
 
+    // RKNPU_CPU_NAMES: the rotated int8 rows (N x K_op, row-major) of the weights that compute on the CPU
+    std::unordered_map<const struct ggml_tensor *, std::vector<int8_t>> cpu_b;
+
     std::mutex mutex;
 
     // Function for the allocation of a RKNN buffer for the individual tensor
-    TensorAllocation get_tensor_allocation(size_t tensor_offset, size_t size) {
+    TensorAllocation get_tensor_allocation(size_t tensor_offset, size_t size, const char* name = nullptr) {
         std::lock_guard<std::mutex> lock(mutex);
 
         // Trying to find an existing buffer
@@ -377,7 +406,7 @@ struct ggml_backend_rknpu_buffer_context {
                 rknn_destroy_mem(old_ctx, it->second.mem);
                 g_domain_manager.release_domain_memory(it->second.iommu_domain_id, it->second.size);
 
-                it->second.iommu_domain_id = g_domain_manager.assign_domain_memory(size);
+                it->second.iommu_domain_id = g_domain_manager.assign_domain_memory(size, IOMMUDomainManager::named_domain(name));
                 rknn_matmul_ctx new_ctx = g_domain_manager.get_allocator_context(it->second.iommu_domain_id);
                 it->second.mem = rknn_create_mem(new_ctx, size);
                 it->second.size = size;
@@ -386,7 +415,7 @@ struct ggml_backend_rknpu_buffer_context {
         }
 
         // Acquiring a domain for allocation
-        int32_t domain_id = g_domain_manager.assign_domain_memory(size);
+        int32_t domain_id = g_domain_manager.assign_domain_memory(size, IOMMUDomainManager::named_domain(name));
         rknn_matmul_ctx alloc_ctx = g_domain_manager.get_allocator_context(domain_id);
 
         // Allocating a new buffer for the tensor
@@ -949,6 +978,192 @@ struct rknpu_profile {
     }
 };
 static rknpu_profile g_rknpu_profile;
+
+// RKNPU_CPU_NAMES: whether the weight `name` computes on the CPU
+static bool rknpu_cpu_name(const char* name) {
+    static const char* env = std::getenv("RKNPU_CPU_NAMES");
+    if (!env || !*env || !name) return false;
+    static const std::regex pattern(env);
+    return std::regex_search(name, pattern);
+}
+
+// c[r][n] = sum over k of a[r][k] * b[n][k] for `rows` (1 or 2) activation rows a (K int8 each, K a multiple of 16)
+// and the N weight rows b; c rows are c_stride apart. Exact int32 sums.
+#if defined(__aarch64__)
+__attribute__((target("+dotprod")))
+#endif
+static void rknpu_cpu_gemm_s8(const int8_t* a, int rows, const int8_t* b, int K, int N, int32_t* c, size_t c_stride) {
+    int n = 0;
+#if defined(__aarch64__)
+    const int8_t* a0 = a;
+    const int8_t* a1 = a + K;
+    if (rows == 2) {
+        for (; n + 4 <= N; n += 4) {
+            const int8_t *b0 = b + (size_t)n * K, *b1 = b0 + K, *b2 = b1 + K, *b3 = b2 + K;
+            int32x4_t s00 = vdupq_n_s32(0), s01 = s00, s02 = s00, s03 = s00, s10 = s00, s11 = s00, s12 = s00, s13 = s00;
+            for (int k = 0; k < K; k += 16) {
+                const int8x16_t va0 = vld1q_s8(a0 + k), va1 = vld1q_s8(a1 + k);
+                const int8x16_t vb0 = vld1q_s8(b0 + k), vb1 = vld1q_s8(b1 + k), vb2 = vld1q_s8(b2 + k), vb3 = vld1q_s8(b3 + k);
+                s00 = vdotq_s32(s00, va0, vb0); s01 = vdotq_s32(s01, va0, vb1);
+                s02 = vdotq_s32(s02, va0, vb2); s03 = vdotq_s32(s03, va0, vb3);
+                s10 = vdotq_s32(s10, va1, vb0); s11 = vdotq_s32(s11, va1, vb1);
+                s12 = vdotq_s32(s12, va1, vb2); s13 = vdotq_s32(s13, va1, vb3);
+            }
+            c[n] = vaddvq_s32(s00); c[n + 1] = vaddvq_s32(s01); c[n + 2] = vaddvq_s32(s02); c[n + 3] = vaddvq_s32(s03);
+            c[c_stride + n] = vaddvq_s32(s10); c[c_stride + n + 1] = vaddvq_s32(s11);
+            c[c_stride + n + 2] = vaddvq_s32(s12); c[c_stride + n + 3] = vaddvq_s32(s13);
+        }
+    } else {
+        for (; n + 4 <= N; n += 4) {
+            const int8_t *b0 = b + (size_t)n * K, *b1 = b0 + K, *b2 = b1 + K, *b3 = b2 + K;
+            int32x4_t s0 = vdupq_n_s32(0), s1 = s0, s2 = s0, s3 = s0;
+            for (int k = 0; k < K; k += 16) {
+                const int8x16_t va = vld1q_s8(a0 + k);
+                s0 = vdotq_s32(s0, va, vld1q_s8(b0 + k)); s1 = vdotq_s32(s1, va, vld1q_s8(b1 + k));
+                s2 = vdotq_s32(s2, va, vld1q_s8(b2 + k)); s3 = vdotq_s32(s3, va, vld1q_s8(b3 + k));
+            }
+            c[n] = vaddvq_s32(s0); c[n + 1] = vaddvq_s32(s1); c[n + 2] = vaddvq_s32(s2); c[n + 3] = vaddvq_s32(s3);
+        }
+    }
+#endif
+    for (int r = 0; r < rows; ++r) {
+        for (int j = n; j < N; ++j) {
+            int32_t sum = 0;
+            for (int k = 0; k < K; ++k) sum += (int32_t)a[(size_t)r * K + k] * (int32_t)b[(size_t)j * K + k];
+            c[(size_t)r * c_stride + j] = sum;
+        }
+    }
+}
+
+// The W8A8 product of M rows x (row_stride floats apart, K each) with the weight's int8 rows b (N x K_op, rotated)
+// into dst (M x N, zeroed), as the NPU path computes it: rotate, scale by the row's amax / 127, round to int8, sum
+// in int32, de-quantize with the channel scales.
+static void rknpu_cpu_w8a8(const float* x, size_t row_stride, int M, int K, int K_op, int N, const int8_t* b,
+                           const float* signs, const float* chan, bool is_hadamard, float* dst, int n_omp) {
+    const float hadamard_divisor = is_hadamard ? (float)rknpu2_calibration::hadamard_block_len(K) : 1.0f;
+    const int pairs = (M + 1) / 2;
+    #pragma omp parallel for if(n_omp > 1 && pairs >= 2 * n_omp) num_threads(n_omp) schedule(static)
+    for (int pr = 0; pr < pairs; ++pr) {
+        static thread_local std::vector<float> rotated;
+        static thread_local std::vector<int8_t> a8;
+        static thread_local std::vector<int32_t> acc;
+        if (rotated.size() < (size_t)K_op) rotated.resize((size_t)K_op);
+        if (a8.size() < (size_t)K_op * 2) a8.resize((size_t)K_op * 2);
+        if (acc.size() < (size_t)N * 2) acc.resize((size_t)N * 2);
+        const int m0 = pr * 2;
+        const int rows = std::min(2, M - m0);
+        float scale[2] = {0.0f, 0.0f};
+        for (int r = 0; r < rows; ++r) {
+            const float* src_row = x + (size_t)(m0 + r) * row_stride;
+            const float* ready = src_row;
+            if (is_hadamard) {
+                rknpu2_calibration::hadamard_transform_signed(rotated.data(), src_row, signs, K, K_op);
+                ready = rotated.data();
+            }
+            scale[r] = rknpu2_quantization::amax_fp32(ready, (size_t)K_op) / 127.0f;
+            rknpu2_quantization::quantize_fp32_to_int8(ready, a8.data() + (size_t)r * K_op, (size_t)K_op, scale[r]);
+        }
+        rknpu_cpu_gemm_s8(a8.data(), rows, b, K_op, N, acc.data(), (size_t)N);
+        for (int r = 0; r < rows; ++r) {
+            rknpu2_quantization::dequant_acc_int32_to_fp32_perchan(dst + (size_t)(m0 + r) * N, acc.data() + (size_t)r * N, (size_t)N,
+                                                                   scale[r] / hadamard_divisor, chan);
+        }
+    }
+}
+
+// One activation row of a digit pipeline: round(ready[k] * iscale) clamped to +-a_max, split into a_digits base-16
+// digits in [-8, 7] (value = sum of 16^d * digit d), digit d of elements 2j and 2j+1 packed into byte j (low nibble
+// first) of row d of `digits` (rows row_bytes apart). n is even.
+static void rknpu_digit_rows(const float* ready, int n, float iscale, int a_max, int a_digits, uint8_t* digits, size_t row_bytes) {
+    int k = 0;
+#ifdef __ARM_NEON
+    const float32x4_t vs = vdupq_n_f32(iscale);
+    const int32x4_t hi = vdupq_n_s32(a_max), lo = vdupq_n_s32(-a_max);
+    const int16x8_t eight = vdupq_n_s16(8), fifteen = vdupq_n_s16(15);
+    for (; k + 16 <= n; k += 16) {
+        int32x4_t q[4];
+        for (int i = 0; i < 4; ++i) {
+            q[i] = vmaxq_s32(lo, vminq_s32(hi, vcvtnq_s32_f32(vmulq_f32(vld1q_f32(ready + k + 4 * i), vs))));
+        }
+        const int16x8_t w0 = vcombine_s16(vmovn_s32(q[0]), vmovn_s32(q[1]));
+        const int16x8_t w1 = vcombine_s16(vmovn_s32(q[2]), vmovn_s32(q[3]));
+        int16x8_t ev = vuzp1q_s16(w0, w1), od = vuzp2q_s16(w0, w1);   // elements 2j, and 2j+1
+        for (int dg = 0; dg < a_digits; ++dg) {
+            const int16x8_t le = vsubq_s16(vandq_s16(vaddq_s16(ev, eight), fifteen), eight);
+            const int16x8_t lod = vsubq_s16(vandq_s16(vaddq_s16(od, eight), fifteen), eight);
+            ev = vshrq_n_s16(vsubq_s16(ev, le), 4);
+            od = vshrq_n_s16(vsubq_s16(od, lod), 4);
+            const uint16x8_t b = vorrq_u16(vreinterpretq_u16_s16(vandq_s16(le, fifteen)),
+                                           vshlq_n_u16(vreinterpretq_u16_s16(vandq_s16(lod, fifteen)), 4));
+            vst1_u8(digits + (size_t)dg * row_bytes + k / 2, vmovn_u16(b));
+        }
+    }
+#endif
+    for (; k < n; k += 2) {
+        int32_t v0 = std::max(-a_max, std::min(a_max, (int32_t)lrintf(ready[k] * iscale)));
+        int32_t v1 = std::max(-a_max, std::min(a_max, (int32_t)lrintf(ready[k + 1] * iscale)));
+        for (int dg = 0; dg < a_digits; ++dg) {
+            const int32_t lo0 = ((v0 + 8) & 15) - 8, lo1 = ((v1 + 8) & 15) - 8;
+            v0 = (v0 - lo0) >> 4;
+            v1 = (v1 - lo1) >> 4;
+            digits[(size_t)dg * row_bytes + k / 2] = (uint8_t)((lo0 & 0x0F) | ((lo1 & 0x0F) << 4));
+        }
+    }
+}
+
+// RKNPU_PROFILE's table by weight name: calls, and the time before, inside and after the NPU call
+struct rknpu_profile_names {
+    struct row { uint64_t n = 0, prep = 0, run = 0, total = 0, st[4] = {0, 0, 0, 0}; };
+    inline static thread_local uint64_t st[4] = {0, 0, 0, 0};   // of the node being computed: before stage 1, stages 1, 2, 3
+    inline static thread_local std::chrono::steady_clock::time_point stage_mark;
+    std::mutex rows_mutex;
+    static int profile_thread_index() {
+        static std::atomic<int> next{0};
+        static thread_local const int mine = next++;
+        return mine;
+    }
+    void stage(int i) {
+        const auto t = std::chrono::steady_clock::now();
+        st[i] += rknpu_profile::ns(stage_mark, t);
+        stage_mark = t;
+    }
+    std::map<std::string, row> rows;
+    inline static thread_local std::chrono::steady_clock::time_point mark;   // the node's start, then the end of its last NPU call
+    inline static thread_local uint64_t prep = 0, run = 0;                   // of the node being computed
+    void begin(std::chrono::steady_clock::time_point t) { mark = stage_mark = t; prep = run = 0; st[0] = st[1] = st[2] = st[3] = 0; }
+    void run_span(std::chrono::steady_clock::time_point t0, std::chrono::steady_clock::time_point t1) {
+        prep += rknpu_profile::ns(mark, t0);
+        run += rknpu_profile::ns(t0, t1);
+        mark = t1;
+    }
+    void end(const char* name, std::chrono::steady_clock::time_point t0, std::chrono::steady_clock::time_point t1) {
+        std::string key = profile_thread_index() > 0 ? "t" + std::to_string(profile_thread_index()) + ":" : std::string();
+        const size_t head = key.size();
+        for (const char* c = name; *c; ++c) {
+            if (*c == ' ') { key += c; break; }   // what follows a space is kept as it is
+            if (*c >= '0' && *c <= '9') { if (key.size() == head || key.back() != 'N') key += 'N'; }
+            else key += *c;
+        }
+        static const std::chrono::steady_clock::time_point first = t0;   // the first product computed
+        static const double after = std::getenv("RKNPU_PROFILE_AFTER") ? std::atof(std::getenv("RKNPU_PROFILE_AFTER")) : 0.0;
+        if (rknpu_profile::ns(first, t0) / 1e9 < after) return;
+        std::lock_guard<std::mutex> lock(rows_mutex);
+        row& r = rows[key];
+        r.n++; r.prep += prep; r.run += run; r.total += rknpu_profile::ns(t0, t1);
+        for (int i = 0; i < 4; ++i) r.st[i] += st[i];
+    }
+    ~rknpu_profile_names() {
+        if (rows.empty()) return;
+        fprintf(stderr, "RKNPU_PROFILE by name: calls, total ms, before / NPU / after the call\n");
+        for (const auto& kv : rows) {
+            const row& r = kv.second;
+            fprintf(stderr, "  %-44s n=%-6llu %9.1f  %9.1f %9.1f %9.1f\n", kv.first.c_str(), (unsigned long long)r.n,
+                    r.total / 1e6, r.prep / 1e6, r.run / 1e6, (r.total - r.prep - r.run) / 1e6);
+            fprintf(stderr, "  %-44s          before-ctx %.1f  ctx %.1f  A %.1f  C %.1f\n", "", r.st[0] / 1e6, r.st[1] / 1e6, r.st[2] / 1e6, r.st[3] / 1e6);
+        }
+    }
+};
+static rknpu_profile_names g_rknpu_profile_names;
 
 // RKNPU_PIPELINE=0 disables the pipelined W4A4 prefill path
 static bool rknpu_pipeline_enabled() {
@@ -2275,6 +2490,7 @@ static bool rknpu_w4a4_job_setup(ggml_backend_rknpu_context* bctx, rknpu_w4a4_jo
     if (!w->buffer || strcmp(ggml_backend_buft_name(ggml_backend_buffer_get_type(w->buffer)), "RKNPU") != 0) return false;
     const auto* p = config.resolve_op_support(w);
     if (!p || !p->use_hadamard || !rknpu2_calibration::per_channel_b_scales()) return false;
+    if (p->a_digits > 1) return false;   // digit rows are handled by the generic path only
     if (p->npu_type_a != rknpu2_configuration::NPU_TYPE_INT4 || p->npu_type_c != rknpu2_configuration::NPU_TYPE_INT16 ||
         p->ac_layout != RKNN_MM_LAYOUT_NATIVE ||
         (p->npu_type_b != rknpu2_configuration::NPU_TYPE_INT4 && p->npu_type_b != rknpu2_configuration::NPU_TYPE_INT8)) return false;
@@ -3339,6 +3555,7 @@ static enum ggml_status ggml_backend_rknpu_graph_compute_impl(ggml_backend_t bac
         if (node->op != GGML_OP_MUL_MAT) continue;
         const auto t_node = g_rknpu_profile.on ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
         if (g_rknpu_profile.on) g_rknpu_profile.nodes++;
+        if (g_rknpu_profile.on) g_rknpu_profile_names.begin(t_node);
 
         // [gate, up, GLU, down] as one block (rknpu_ffn_block)
         {
@@ -3430,6 +3647,10 @@ static enum ggml_status ggml_backend_rknpu_graph_compute_impl(ggml_backend_t bac
         const auto* pipeline = config.resolve_op_support(src0);
         if (!pipeline) continue;
 
+        // Digit rows (W4A8 / W4A12): activation row m is rows m * a_digits + d of the product, d the power of 16
+        const int a_digits = std::max(1, pipeline->a_digits);
+        M_op *= a_digits;
+
         // Initializing Hadamard Transform Logic. Block-diagonal FWHT keeps
         // K_op == K (no zero-padding: on non-power-of-two models the legacy
         // padding inflated every NPU weight read ~1.5-1.6x - see
@@ -3504,11 +3725,40 @@ static enum ggml_status ggml_backend_rknpu_graph_compute_impl(ggml_backend_t bac
 
         // Cleaning the C-matrix buffer, every slice of it
         float* dst_data = (float*)get_tensor_real_ptr(dst);
+
+        // RKNPU_CPU_NAMES: this weight's product on the CPU, with the NPU path's arithmetic
+        if (nbatch == 1 && pipeline->npu_type_a == rknpu2_configuration::NPU_TYPE_INT8 &&
+            pipeline->npu_type_c == rknpu2_configuration::NPU_TYPE_INT32) {
+            const int8_t* cpu_rows = nullptr;
+            const float* cpu_signs = nullptr;
+            const float* cpu_chan = nullptr;
+            {
+                std::lock_guard<std::mutex> lock(src0_buf_ctx->mutex);
+                auto it = src0_buf_ctx->cpu_b.find(src0);
+                if (it != src0_buf_ctx->cpu_b.end()) {
+                    cpu_rows = it->second.data();   // map values are pointer-stable; entries are never erased
+                    cpu_chan = src0_buf_ctx->quantized_tensor_scales.at(src0).data();
+                    if (is_hadamard) cpu_signs = src0_buf_ctx->hadamard_s_vectors.at(src0).data();
+                }
+            }
+            if (cpu_rows) {
+                memset(dst_data, 0, (size_t)M * N * sizeof(float));
+                rknpu_cpu_w8a8((const float*)src1_base, src1->nb[1] / sizeof(float), M, K, K_op, N, cpu_rows, cpu_signs, cpu_chan,
+                               is_hadamard, dst_data, n_omp);
+                if (g_rknpu_profile.on) {
+                    const auto t_done = std::chrono::steady_clock::now();
+                    g_rknpu_profile.node_ns += rknpu_profile::ns(t_node, t_done);
+                    const std::string cpu_name = std::string(node->src[0]->name) + "@cpu";
+                    g_rknpu_profile_names.end(cpu_name.c_str(), t_node, t_done);
+                }
+                continue;
+            }
+        }
         // The pipelined prefill path (below) stores on the first K-segment
         // instead of accumulating, so its M x N output is not zeroed here
         // (a serial memset on the main thread, ~8% of pp512). Same
         // conditions as `pipelined` there.
-        const bool pipelined_node = rknpu_pipeline_enabled() && nbatch == 1 && M > 256 &&
+        const bool pipelined_node = rknpu_pipeline_enabled() && nbatch == 1 && M > 256 && a_digits == 1 &&
             pipeline->npu_type_a == rknpu2_configuration::NPU_TYPE_INT4 &&
             pipeline->npu_type_c == rknpu2_configuration::NPU_TYPE_INT16 &&
             pipeline->ac_layout == RKNN_MM_LAYOUT_NATIVE &&
@@ -3598,6 +3848,7 @@ static enum ggml_status ggml_backend_rknpu_graph_compute_impl(ggml_backend_t bac
 
             // ===========================================
             // ========== 1. Preparing Contexts ==========
+                if (g_rknpu_profile.on) g_rknpu_profile_names.stage(0);
             // ===========================================
             for (const auto& n_seg : all_n_segments) {
                 for (size_t idx = 0; idx < num_active_segments; ++idx) {
@@ -4076,6 +4327,7 @@ static enum ggml_status ggml_backend_rknpu_graph_compute_impl(ggml_backend_t bac
 
                 // ===========================================
                 // ========== 2. Preparing A-matrix ==========
+                if (g_rknpu_profile.on) g_rknpu_profile_names.stage(1);
                 // ===========================================
                 std::vector<float> scales_A(M, 1.0f);
                 {
@@ -4116,7 +4368,7 @@ static enum ggml_status ggml_backend_rknpu_graph_compute_impl(ggml_backend_t bac
                     // chunk edges sit on the kernels' vector boundaries
                     // (test_prep_split in test-rknpu2-prep-kernels.cpp).
                     static const bool prep_serial = std::getenv("RKNPU_DISPATCH_POOL") != nullptr;
-                    const bool prep_on_team = M == 1 && n_omp > 1 && n_omp <= 64 && !prep_serial &&
+                    const bool prep_on_team = M == 1 && n_omp > 1 && n_omp <= 64 && !prep_serial && a_digits == 1 &&
                                               pipeline->npu_type_a == rknpu2_configuration::NPU_TYPE_INT4 && a_native;
                     if (prep_on_team) {
                         const float* src_row = x;
@@ -4166,10 +4418,112 @@ static enum ggml_status ggml_backend_rknpu_graph_compute_impl(ggml_backend_t bac
                                                   a_geom.m_stride, a_geom.outer, a_geom.sub / 2);
                     }
 
+                    // The same for the digit pipelines (W4A8 / W4A12): after the rotation and the amax, each
+                    // thread quantizes its chunks and splits them into the digit rows
+                    // On the calling thread (RKNPU_DIGIT_SERIAL, default on): a row costs less than forming the team
+                    static const bool digit_serial_enabled = []() {
+                        const char* e = std::getenv("RKNPU_DIGIT_SERIAL");
+                        return e == nullptr || std::atoi(e) != 0;
+                    }();
+                    const bool digit_prep_serial = digit_serial_enabled && M == 1 && nbatch == 1 && a_digits > 1 && (K_seg_op % 2) == 0 &&
+                                                   pipeline->npu_type_a == rknpu2_configuration::NPU_TYPE_INT4 && a_native;
+                    if (digit_prep_serial) {
+                        static thread_local std::vector<float> signed_row, full_row;
+                        static thread_local std::vector<uint8_t> digit_rows;
+                        const float* ready = x + k_seg.offset_k;
+                        if (is_hadamard) {
+                            if (k_idx == 0) {   // the rotation of the whole row, kept for the K segments after the first
+                                if (signed_row.size() < (size_t)K) signed_row.resize((size_t)K);
+                                if (full_row.size() < (size_t)K_op) full_row.resize((size_t)K_op);
+                                const int block = rknpu2_calibration::hadamard_block_len(K);
+                                rknpu2_quantization::mul_fp32(signed_row.data(), x, s_vec.data(), (size_t)K);
+                                for (int b = 0; b < K_op / block; ++b) {
+                                    rknpu2_calibration::hadamard_transform_block(full_row.data(), signed_row.data(), K, K_op, b);
+                                }
+                            }
+                            ready = full_row.data() + k_seg.offset_k;
+                        }
+                        const size_t row_bytes = (size_t)K_seg_op / 2;
+                        if (digit_rows.size() < row_bytes * a_digits) digit_rows.resize(row_bytes * a_digits);
+                        const int a_max = a_digits == 2 ? 119 : 1911;
+                        const float mx = rknpu2_quantization::amax_fp32(ready, (size_t)K_seg_op);
+                        scales_A[0] = mx / (float)a_max;
+                        rknpu_digit_rows(ready, K_seg_op, mx > 0.0f ? (float)a_max / mx : 0.0f, a_max, a_digits, digit_rows.data(), row_bytes);
+                        for (int dg = 0; dg < a_digits; ++dg) {
+                            rknpu2_native_scatter_row((uint8_t*)dst_base, digit_rows.data() + (size_t)dg * row_bytes, dg,
+                                                      a_geom.m_stride, a_geom.outer, a_geom.sub / 2);
+                        }
+                    }
+                    const bool digit_prep_on_team = !digit_prep_serial && M == 1 && n_omp > 1 && n_omp <= 64 && !prep_serial && a_digits > 1 &&
+                                                    pipeline->npu_type_a == rknpu2_configuration::NPU_TYPE_INT4 && a_native;
+                    if (digit_prep_on_team) {
+                        const float* src_row = x;
+                        static thread_local std::vector<float> signed_row, full_row;
+                        static thread_local std::vector<uint8_t> digit_rows;
+                        if (is_hadamard) {
+                            if (signed_row.size() < (size_t)K) signed_row.resize((size_t)K);
+                            if (full_row.size() < (size_t)K_op) full_row.resize((size_t)K_op);
+                        }
+                        const size_t row_bytes = (size_t)K_seg_op / 2;
+                        if (digit_rows.size() < row_bytes * a_digits) digit_rows.resize(row_bytes * a_digits);
+                        float* const signed_p = signed_row.data();
+                        float* const full_p = full_row.data();
+                        uint8_t* const digits_p = digit_rows.data();
+                        float amax_part[64];
+                        float iscale = 0.0f;
+                        const int a_max = a_digits == 2 ? 119 : 1911;
+                        const int block = is_hadamard ? rknpu2_calibration::hadamard_block_len(K) : 1;
+                        const int n_blocks = is_hadamard ? K_op / block : 0;
+                        const int CH = 64;
+                        const int n_chunks = (K_seg_op + CH - 1) / CH;
+                        #pragma omp parallel num_threads(n_omp)
+                        {
+                            const int t = omp_get_thread_num();
+                            const int T = omp_get_num_threads();
+                            if (is_hadamard) {
+                                for (int b = t; b < n_blocks; b += T) {
+                                    const int off = b * block;
+                                    const int lim = std::min(off + block, K);
+                                    if (lim > off) {
+                                        rknpu2_quantization::mul_fp32(signed_p + off, src_row + off, s_vec.data() + off, lim - off);
+                                    }
+                                    rknpu2_calibration::hadamard_transform_block(full_p, signed_p, K, K_op, b);
+                                }
+                                #pragma omp barrier
+                            }
+                            const float* ready = (is_hadamard ? full_p : src_row) + k_seg.offset_k;
+                            const int e0 = (n_chunks * t / T) * CH;
+                            const int e1 = std::min((n_chunks * (t + 1) / T) * CH, K_seg_op);
+                            amax_part[t] = e1 > e0 ? rknpu2_quantization::amax_fp32(ready + e0, e1 - e0) : 0.0f;
+                            #pragma omp barrier
+                            #pragma omp single
+                            {
+                                float mx = 0.0f;
+                                for (int i = 0; i < T; ++i) mx = std::max(mx, amax_part[i]);
+                                scales_A[0] = mx / (float)a_max;
+                                iscale = mx > 0.0f ? (float)a_max / mx : 0.0f;
+                            }
+                            for (int k = e0; k < e1; k += 2) {
+                                int32_t v0 = std::max(-a_max, std::min(a_max, (int32_t)lrintf(ready[k] * iscale)));
+                                int32_t v1 = std::max(-a_max, std::min(a_max, (int32_t)lrintf(ready[k + 1] * iscale)));
+                                for (int dg = 0; dg < a_digits; ++dg) {
+                                    const int32_t lo0 = ((v0 + 8) & 15) - 8, lo1 = ((v1 + 8) & 15) - 8;
+                                    v0 = (v0 - lo0) >> 4;
+                                    v1 = (v1 - lo1) >> 4;
+                                    digits_p[(size_t)dg * row_bytes + k / 2] = (uint8_t)((lo0 & 0x0F) | ((lo1 & 0x0F) << 4));
+                                }
+                            }
+                        }
+                        for (int dg = 0; dg < a_digits; ++dg) {
+                            rknpu2_native_scatter_row((uint8_t*)dst_base, digits_p + (size_t)dg * row_bytes, dg,
+                                                      a_geom.m_stride, a_geom.outer, a_geom.sub / 2);
+                        }
+                    }
+
                     // if(M > 1): at decode a single row costs a few us of NEON;
                     // forming a team per node is what libgomp punishes (#3)
                     #pragma omp parallel for if(M > 1) num_threads(n_omp)
-                    for (int m = 0; m < (prep_on_team ? 0 : M); ++m) {
+                    for (int m = 0; m < ((prep_on_team || digit_prep_on_team || digit_prep_serial) ? 0 : M); ++m) {
                         const float* src_row = x + (size_t)m * row_stride;
                         // Per-thread scratch that only grows: a fresh vector
                         // per row per node was a heap allocation plus a zero
@@ -4213,6 +4567,33 @@ static enum ggml_status ggml_backend_rknpu_graph_compute_impl(ggml_backend_t bac
                                 rknpu2_quantization::quantize_fp32_to_int8(ready_row, dst_row, K_seg_op, scales_A[m]);
                             }
                         }
+                        else if (pipeline->npu_type_a == rknpu2_configuration::NPU_TYPE_INT4 && a_digits > 1) {
+                            // The row as integers of a_digits base-16 digits in [-8, 7]: 16 hi + lo spans
+                            // [-136, 119], and three digits [-2184, 1911]; the symmetric part is used.
+                            GGML_ASSERT(a_native && "RKNPU2: digit rows need the native A layout");
+                            const int a_max = a_digits == 2 ? 119 : 1911;
+                            const float amax = rknpu2_quantization::amax_fp32(ready_row, K_seg_op);
+                            scales_A[m] = amax / (float)a_max;
+                            const float iscale = amax > 0.0f ? (float)a_max / amax : 0.0f;
+                            static thread_local std::vector<int32_t> digit_vals;
+                            grow(digit_vals, (size_t)K_seg_op);
+                            grow(packed_row, (size_t)K_seg_op / 2);
+                            int32_t* v = digit_vals.data();
+                            for (int k = 0; k < K_seg_op; ++k) {
+                                v[k] = std::max(-a_max, std::min(a_max, (int32_t)lrintf(ready_row[k] * iscale)));
+                            }
+                            for (int dg = 0; dg < a_digits; ++dg) {
+                                uint8_t* pr = packed_row.data();
+                                for (int k = 0; k < K_seg_op; k += 2) {
+                                    const int32_t lo0 = ((v[k] + 8) & 15) - 8, lo1 = ((v[k + 1] + 8) & 15) - 8;
+                                    v[k] = (v[k] - lo0) >> 4;
+                                    v[k + 1] = (v[k + 1] - lo1) >> 4;
+                                    pr[k / 2] = (uint8_t)((lo0 & 0x0F) | ((lo1 & 0x0F) << 4));
+                                }
+                                rknpu2_native_scatter_row((uint8_t*)dst_base, pr, m * a_digits + dg,
+                                                          a_geom.m_stride, a_geom.outer, a_geom.sub / 2);
+                            }
+                        }
                         else if (pipeline->npu_type_a == rknpu2_configuration::NPU_TYPE_INT4) {
                             // clip < 1 saturates the far tail for finer steps
                             // on the mass (RKNPU_A_CLIP, decode research #3d)
@@ -4245,6 +4626,7 @@ static enum ggml_status ggml_backend_rknpu_graph_compute_impl(ggml_backend_t bac
 
                 // ===========================================
                 // ========== 3. Preparing C-matrix ==========
+                if (g_rknpu_profile.on) g_rknpu_profile_names.stage(2);
                 // ===========================================
                 {
                     for (size_t idx = 0; idx < num_active_segments; idx++) {
@@ -4265,6 +4647,7 @@ static enum ggml_status ggml_backend_rknpu_graph_compute_impl(ggml_backend_t bac
 
                 // ==========================================
                 // ========== 4. Running operation ==========
+                if (g_rknpu_profile.on) g_rknpu_profile_names.stage(3);
                 // ==========================================
 
                 // H*H^T = block_len * I per FWHT block (legacy: block = K_op)
@@ -4335,11 +4718,16 @@ static enum ggml_status ggml_backend_rknpu_graph_compute_impl(ggml_backend_t bac
                                 const float common = scales_A[m] / hadamard_divisor;
                                 const float* chan = scales_B_grid->data() + k_idx * (size_t)N + N_offset;
                                 if (c_native[idx]) {
-                                    rknpu2_quantization::dequant_acc_int16_tiled_perchan(
-                                        dst_ptr, (const int16_t*)mem_C_segments[idx]->virt_addr,
-                                        m, c_geoms[idx].m_stride, c_geoms[idx].outer, c_geoms[idx].sub,
-                                        N_segment, common, chan);
+                                    // digit row d of row m weighs 16^d
+                                    float digit_common = common;
+                                    for (int dg = 0; dg < a_digits; ++dg, digit_common *= 16.0f) {
+                                        rknpu2_quantization::dequant_acc_int16_tiled_perchan(
+                                            dst_ptr, (const int16_t*)mem_C_segments[idx]->virt_addr,
+                                            m * a_digits + dg, c_geoms[idx].m_stride, c_geoms[idx].outer, c_geoms[idx].sub,
+                                            N_segment, digit_common, chan);
+                                    }
                                 } else {
+                                    GGML_ASSERT(a_digits == 1 && "RKNPU2: digit rows need the native C layout");
                                     const int16_t* src_ptr = (const int16_t*)mem_C_segments[idx]->virt_addr + (size_t)m * N_segment;
                                     rknpu2_quantization::dequant_acc_int16_to_fp32_perchan(dst_ptr, src_ptr, N_segment, common, chan);
                                 }
@@ -4392,7 +4780,11 @@ static enum ggml_status ggml_backend_rknpu_graph_compute_impl(ggml_backend_t bac
                 } else {
                     backend_ctx->dispatch_pool.run_all(matmul_ctxs);
                 }
-                if (g_rknpu_profile.on) g_rknpu_profile.run_ns += rknpu_profile::ns(t_run, std::chrono::steady_clock::now());
+                if (g_rknpu_profile.on) {
+                    const auto t_ran = std::chrono::steady_clock::now();
+                    g_rknpu_profile.run_ns += rknpu_profile::ns(t_run, t_ran);
+                    g_rknpu_profile_names.run_span(t_run, t_ran);
+                }
 
                 // ===========================================
                 // ========== 5. Collecting results ==========
@@ -4406,7 +4798,7 @@ static enum ggml_status ggml_backend_rknpu_graph_compute_impl(ggml_backend_t bac
                     // four rows per tile, so the tiled C is read sequentially
                     // (dequant_acc_int16_tiled_perchan_rows; element-exact vs
                     // dequant_seg, test_dequant_tiled_rows)
-                    bool rows_path = M > 1 && pipeline->npu_type_c == rknpu2_configuration::NPU_TYPE_INT16 && b_per_channel;
+                    bool rows_path = M > 1 && a_digits == 1 && pipeline->npu_type_c == rknpu2_configuration::NPU_TYPE_INT16 && b_per_channel;
                     for (size_t idx = 0; idx < num_active_segments && rows_path; idx++) {
                         rows_path = c_native[idx] != 0;
                     }
@@ -4442,7 +4834,13 @@ static enum ggml_status ggml_backend_rknpu_graph_compute_impl(ggml_backend_t bac
             }
         }
         rknpu_lmhead_rescore(node, n_omp);
-        if (g_rknpu_profile.on) g_rknpu_profile.node_ns += rknpu_profile::ns(t_node, std::chrono::steady_clock::now());
+        if (g_rknpu_profile.on) {
+            const auto t_done = std::chrono::steady_clock::now();
+            g_rknpu_profile.node_ns += rknpu_profile::ns(t_node, t_done);
+            const std::string name_at_domain = std::string(node->src[0]->name) + "@" + (char)('a' + b_domain_id) +
+                                                   (std::getenv("RKNPU_PROFILE_SHAPES") ? " M" + std::to_string(M) + "xK" + std::to_string(K) + "xN" + std::to_string(N) + "x" : std::string());
+            g_rknpu_profile_names.end(name_at_domain.c_str(), t_node, t_done);
+        }
         if (fuse_glu && all_k_segments.size() == 1) {
             ++node_i;   // the GLU was computed inside this node's dequant
         }
@@ -4549,7 +4947,7 @@ static enum ggml_status ggml_backend_rknpu_buffer_init_tensor(ggml_backend_buffe
     if (pipeline) {
         size_t offset = (uintptr_t)tensor->data - (uintptr_t)ctx->virtual_base;
         size_t size = get_tensor_packed_size(tensor);
-        ctx->get_tensor_allocation(offset, size);
+        ctx->get_tensor_allocation(offset, size, tensor->name);
     }
 
     return GGML_STATUS_SUCCESS;
@@ -4793,7 +5191,7 @@ static void ggml_backend_rknpu_buffer_set_tensor(ggml_backend_buffer_t buffer, s
 
         // Allocating a new buffer for a tensor
         size_t required_size = get_tensor_packed_size(tensor);
-        auto alloc = ctx->get_tensor_allocation(tensor_offset_in_virtual, required_size);
+        auto alloc = ctx->get_tensor_allocation(tensor_offset_in_virtual, required_size, tensor->name);
         uint8_t* tensor_dma_ptr = (uint8_t*)alloc.mem->virt_addr;
 
         // Computing specific hardware segments
@@ -4835,6 +5233,20 @@ static void ggml_backend_rknpu_buffer_set_tensor(ggml_backend_buffer_t buffer, s
                                 rknpu_w4_sign_seed(tensor->name, K_op, rknpu_shared_signs()),
                                 rknpu_w4_codes_dir() ? rknpu_w4_data_hash(data, ggml_nbytes(tensor)) : 0,
                                 k_segments, w4_h, w4_scales, w4_codes);
+        // RKNPU_W4_CODES_SIM=1 (research): an INT8 Hadamard pipeline takes its weights from the W4 codes too, as
+        // code x scale packed to int8, which computes 4-bit weights with this pipeline's 8-bit activations. The
+        // codes' scale chunks may then be finer than the backend's K segments.
+        static const bool w4_sim = std::getenv("RKNPU_W4_CODES_SIM") != nullptr && std::atoi(std::getenv("RKNPU_W4_CODES_SIM")) != 0;
+        bool w4_sim_used = false;
+        if (!w4_codes_used && w4_sim && b_int8 && per_channel && pipeline->use_hadamard && rknpu_w4_codes_dir() && tensor->name[0] != '\0' &&
+            rknpu_w4_read(std::string(rknpu_w4_codes_dir()) + "/" + tensor->name + ".w4", w4_h, w4_scales, w4_codes)) {
+            const char* bad = w4_h.K != K ? "K" : w4_h.K_op != K_op ? "K_op" : w4_h.N != N ? "N" :
+                              w4_h.hb != rknpu2_calibration::hadamard_block_len(K) ? "Hadamard block" :
+                              w4_h.seed != rknpu_w4_sign_seed(tensor->name, K_op, rknpu_shared_signs()) ? "sign seed" :
+                              w4_h.data_hash != rknpu_w4_data_hash(data, ggml_nbytes(tensor)) ? "weights hash" : nullptr;
+            if (bad) fprintf(stderr, "RKNPU2: W4 codes for %s ignored (%s mismatch)\n", tensor->name, bad);
+            else w4_codes_used = w4_sim_used = true;
+        }
         if (w4_codes_used) {
             // Second check, after the exact weights hash: 8 rows of this weight, rotated as the rounding path
             // does, must correlate with codes * scale at >= 0.95 (measured: a tensor's own codes, RTN or GPTQ,
@@ -4872,6 +5284,11 @@ static void ggml_backend_rknpu_buffer_set_tensor(ggml_backend_buffer_t buffer, s
             }
         }
 
+        std::vector<int8_t> cpu_rows;
+        const bool cpu_keep = b_int8 && per_channel && k_segments.size() == 1 && k_segments[0].size_k == K_op &&
+                              !w4_codes_used && rknpu_cpu_name(tensor->name);
+        if (cpu_keep) cpu_rows.assign((size_t)N * K_op, 0);
+
         // Processing individual segments block-by-block
         size_t k_idx = 0;
         for (const auto& k_seg : k_segments) {
@@ -4881,9 +5298,68 @@ static void ggml_backend_rknpu_buffer_set_tensor(ggml_backend_buffer_t buffer, s
                 // Dequantizing the block (not needed when precomputed codes replace the rounding)
                 if (!w4_codes_used) {
                     dequantize_tensor_segment(seg_fp32, tensor, ctx, data, K, N, K_op, k_seg, n_seg, pipeline->use_hadamard);
+                    // RKNPU_W_SIM_BITS=<n> (research): round the (rotated) weights to an n-bit grid before the pipeline's
+                    // own packing, one scale per output channel per RKNPU_W_SIM_KSEG inputs (default: the whole row), to
+                    // measure what n-bit weights cost with this pipeline's activations. RKNPU_W_SIM_ONLY=<substr>[,...]
+                    // limits it to weights whose name contains one of the substrings; RKNPU_W_SIM_SKIP excludes some.
+                    static const int sim_bits = std::getenv("RKNPU_W_SIM_BITS") ? std::atoi(std::getenv("RKNPU_W_SIM_BITS")) : 0;
+                    static const int sim_kseg = std::getenv("RKNPU_W_SIM_KSEG") ? std::atoi(std::getenv("RKNPU_W_SIM_KSEG")) : 0;
+                    static const std::string sim_only = std::getenv("RKNPU_W_SIM_ONLY") ? std::getenv("RKNPU_W_SIM_ONLY") : "";
+                    static const std::string sim_skip = std::getenv("RKNPU_W_SIM_SKIP") ? std::getenv("RKNPU_W_SIM_SKIP") : "";
+                    auto name_in = [&](const std::string& list) {
+                        size_t at = 0;
+                        while (at <= list.size()) {
+                            const size_t comma = list.find(',', at);
+                            const std::string sub = list.substr(at, comma == std::string::npos ? std::string::npos : comma - at);
+                            if (!sub.empty() && std::strstr(tensor->name, sub.c_str()) != nullptr) return true;
+                            if (comma == std::string::npos) break;
+                            at = comma + 1;
+                        }
+                        return false;
+                    };
+                    if (sim_bits >= 2 && sim_bits < 8 && (sim_only.empty() || name_in(sim_only)) && !(!sim_skip.empty() && name_in(sim_skip))) {
+                        const float levels = (float)((1 << (sim_bits - 1)) - 1);
+                        const int chunk = sim_kseg > 0 ? sim_kseg : k_seg.size_k;
+                        #pragma omp parallel for
+                        for (int i = 0; i < n_seg.size_n; ++i) {
+                            float* row = seg_fp32.data() + (size_t)i * k_seg.size_k;
+                            for (int k0 = 0; k0 < k_seg.size_k; k0 += chunk) {
+                                const int len = std::min(chunk, k_seg.size_k - k0);
+                                float amax = 0.0f;
+                                for (int k = 0; k < len; ++k) amax = std::max(amax, std::abs(row[k0 + k]));
+                                if (amax == 0.0f) continue;
+                                const float scale = amax / levels;
+                                for (int k = 0; k < len; ++k) {
+                                    const float q = std::nearbyint(row[k0 + k] / scale);
+                                    row[k0 + k] = std::max(-levels, std::min(levels, q)) * scale;
+                                }
+                            }
+                        }
+                    }
                 }
 
-                if (w4_codes_used) {
+                if (w4_codes_used && w4_sim_used) {
+                    const size_t row_bytes = (size_t)k_seg.size_k;
+                    seg_npu.resize((size_t)n_seg.size_n * row_bytes);
+                    #pragma omp parallel for
+                    for (int i = 0; i < n_seg.size_n; ++i) {
+                        int8_t* out_row = (int8_t*)seg_npu.data() + (size_t)i * row_bytes;
+                        const int global_n = n_seg.offset_n + i;
+                        if (global_n >= N) { memset(out_row, 0, row_bytes); continue; }
+                        std::vector<float> row((size_t)k_seg.size_k);
+                        for (int k = 0; k < k_seg.size_k; ++k) {
+                            const int ka = k_seg.offset_k + k;
+                            const uint8_t byte = w4_codes[(size_t)global_n * (K_op / 2) + ka / 2];
+                            const int code = (int8_t)((ka % 2 ? byte : byte << 4) & 0xF0) >> 4;
+                            const size_t chunk = w4_h.kseg > 0 ? (size_t)(ka / w4_h.kseg) : 0;
+                            row[k] = code * w4_scales[chunk * N + global_n];
+                        }
+                        const float amax = rknpu2_quantization::amax_fp32(row.data(), k_seg.size_k);
+                        const float row_scale = (amax == 0.0f) ? 1.0f : amax / 127.0f;
+                        rknpu2_quantization::quantize_fp32_to_int8(row.data(), out_row, k_seg.size_k, row_scale);
+                        tensor_block_scales[k_idx * (size_t)N + global_n] = row_scale;
+                    }
+                } else if (w4_codes_used) {
                     const size_t row_bytes = (size_t)k_seg.size_k / 2;
                     seg_npu.resize((size_t)n_seg.size_n * row_bytes);
                     for (int i = 0; i < n_seg.size_n; ++i) {
@@ -4917,6 +5393,7 @@ static void ggml_backend_rknpu_buffer_set_tensor(ggml_backend_buffer_t buffer, s
                         const int global_n = n_seg.offset_n + i;
                         if (global_n < N) {
                             tensor_block_scales[k_idx * (size_t)N + global_n] = row_scale;
+                            if (cpu_keep) memcpy(cpu_rows.data() + (size_t)global_n * K_op, out_row, (size_t)K_op);
                         }
                     }
                 } else {
@@ -4946,6 +5423,10 @@ static void ggml_backend_rknpu_buffer_set_tensor(ggml_backend_buffer_t buffer, s
                 current_write_ptr += bytes_written;
             }
             ++k_idx;
+        }
+        if (cpu_keep) {
+            std::lock_guard<std::mutex> lock(ctx->mutex);
+            ctx->cpu_b[tensor] = std::move(cpu_rows);
         }
 
         {

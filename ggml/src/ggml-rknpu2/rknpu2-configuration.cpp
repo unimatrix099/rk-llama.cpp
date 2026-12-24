@@ -109,6 +109,24 @@ static const std::vector<std::string>& w8a8_name_substrings() {
     return list;
 }
 
+// RKNPU_NAME_PIPELINES=<substr>=<pipeline>[,<substr>=<pipeline>...] - per-name pipelines: a weight whose name
+// contains a substring runs on that pipeline (the first match wins; an unknown pipeline name, such as CPU, keeps
+// the weight off the NPU); all others keep their usual pipeline
+static const std::vector<std::pair<std::string, std::string>>& name_pipelines() {
+    static const std::vector<std::pair<std::string, std::string>> list = []() {
+        std::vector<std::pair<std::string, std::string>> v;
+        const char* env = std::getenv("RKNPU_NAME_PIPELINES");
+        if (env != nullptr) {
+            for (const auto& item : split_string(env, ',')) {
+                const size_t eq = item.find('=');
+                if (eq != std::string::npos) v.emplace_back(item.substr(0, eq), item.substr(eq + 1));
+            }
+        }
+        return v;
+    }();
+    return list;
+}
+
 const Rknpu2HardwarePipeline* Rknpu2DeviceConfig::resolve_op_support(const struct ggml_tensor* w_tensor) const {
     if (!w_tensor) return nullptr;
 
@@ -160,6 +178,12 @@ const Rknpu2HardwarePipeline* Rknpu2DeviceConfig::resolve_op_support(const struc
     }
     for (const auto& type_name : excluded_type_names()) {
         if (type_name == ggml_type_name(w_tensor->type)) return nullptr;
+    }
+
+    if (w_tensor->name[0] != '\0') {
+        for (const auto& np : name_pipelines()) {
+            if (std::strstr(w_tensor->name, np.first.c_str()) != nullptr) return find_pipeline(np.second);
+        }
     }
 
     if (w_tensor->name[0] != '\0') {
@@ -304,6 +328,32 @@ Rknpu2ConfigManager::Rknpu2ConfigManager() {
             /* .effective_k   = */ w4a4_kseg,
             /* .use_hadamard  = */ true,
             /* .ac_layout     = */ w4a4_ac_layout
+        },
+        {
+            /* .pipeline_name = */ "W4A8_HADAMARD",
+            /* .npu_type_a    = */ NPU_TYPE_INT4,
+            /* .npu_type_b    = */ NPU_TYPE_INT4,
+            /* .npu_type_c    = */ NPU_TYPE_INT16,
+            /* .mm_type       = */ RKNN_INT4_MM_INT4_TO_INT16,
+            /* .k_align       = */ 32,
+            /* .n_align       = */ 64,
+            /* .effective_k   = */ w4a4_kseg,
+            /* .use_hadamard  = */ true,
+            /* .ac_layout     = */ RKNN_MM_LAYOUT_NATIVE,
+            /* .a_digits      = */ 2
+        },
+        {
+            /* .pipeline_name = */ "W4A12_HADAMARD",
+            /* .npu_type_a    = */ NPU_TYPE_INT4,
+            /* .npu_type_b    = */ NPU_TYPE_INT4,
+            /* .npu_type_c    = */ NPU_TYPE_INT16,
+            /* .mm_type       = */ RKNN_INT4_MM_INT4_TO_INT16,
+            /* .k_align       = */ 32,
+            /* .n_align       = */ 64,
+            /* .effective_k   = */ w4a4_kseg,
+            /* .use_hadamard  = */ true,
+            /* .ac_layout     = */ RKNN_MM_LAYOUT_NATIVE,
+            /* .a_digits      = */ 3
         }
     };
 

@@ -78,6 +78,11 @@ struct Rknpu2HardwarePipeline {
     // repacking, which costs ~80x for INT4 (see
     // docs/backend/RKNPU2-int4-research.md). B is always NATIVE.
     rknn_matmul_layout ac_layout;
+
+    // Rows of base-16 digits an activation row is sent as (INT4 activations only): 1 is plain 4-bit
+    // activations; 2 and 3 give 8- and 12-bit activations from the same INT4 x INT4 product, whose time does
+    // not depend on the row count at decode (measured: 0.42 ms for 1 to 8 rows of a 2560 x 9216 weight).
+    int a_digits = 1;
 };
 
 /**
