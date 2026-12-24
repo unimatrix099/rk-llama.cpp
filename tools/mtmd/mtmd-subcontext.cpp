@@ -877,6 +877,9 @@ bool mtmd_subcontext::encode(mtmd_subctx_encode_params * params) {
 
         set_input_f32("inp_raw", buf);
     }
+    if (model.proj_type == PROJECTOR_TYPE_LFM3A_GEN && ggml_graph_get_tensor(gf, "inp_proj") != nullptr) {
+        set_input_f32("inp_proj", lfm3a_proj);
+    }
 
     // set input per projector
     switch (model.proj_type) {
@@ -2642,6 +2645,14 @@ bool mtmd_subcontext::encode(mtmd_subctx_encode_params * params) {
         return false;
     }
     g_mtmd_enc_prof.add((int) params->gen_process, ggml_graph_n_nodes(gf), t_prof0, t_prof1, t_prof2, ggml_time_us());
+
+    if (model.proj_type == PROJECTOR_TYPE_LFM3A_GEN) {
+        if (ggml_tensor * t = ggml_graph_get_tensor(gf, "out_proj")) {
+            lfm3a_proj.resize(ggml_nelements(t));
+            ggml_backend_tensor_get(t, lfm3a_proj.data(), 0, ggml_nbytes(t));
+            lfm3a_proj_h = imgs.entries[0].get_ro_buf();
+        }
+    }
 
     if (model.proj_type == PROJECTOR_TYPE_KOKORO) {
         const auto * io = params->kokoro;

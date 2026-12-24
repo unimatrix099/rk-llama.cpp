@@ -965,12 +965,15 @@ struct mtmd_graph_soprano : mtmd_graph {
 // GEN_WAV  = liquid-codec decoder, a window of frames -> polar STFT frames
 //
 struct mtmd_graph_lfm3a_gen : mtmd_graph {
-    mtmd_graph_lfm3a_gen(mtmd_subcontext * ctx, const mtmd_image_f32 & img, mtmd_subctx_gen_process gen_process, bool all_known, int n_frames)
-        : mtmd_graph(ctx, img), gen_process(gen_process), all_known(all_known), n_frames(n_frames) {}
+    mtmd_graph_lfm3a_gen(mtmd_subcontext * ctx, const mtmd_image_f32 & img, mtmd_subctx_gen_process gen_process, bool all_known, int n_frames,
+                         std::vector<int> picks = {}, bool reuse_proj = false)
+        : mtmd_graph(ctx, img), gen_process(gen_process), all_known(all_known), n_frames(n_frames), picks(std::move(picks)), reuse_proj(reuse_proj) {}
     ggml_cgraph * build() override;
 
     mtmd_subctx_gen_process gen_process;
     bool all_known; // GEN_CODE only
+    std::vector<int> picks; // GEN_CODE only: the codebooks whose logits are wanted, empty = all
+    bool reuse_proj; // GEN_CODE only: the projected hidden state is an input ("inp_proj"), else it is also an output ("out_proj")
     int  n_frames;  // GEN_WAV only
 
     ggml_tensor * build_gen_code();

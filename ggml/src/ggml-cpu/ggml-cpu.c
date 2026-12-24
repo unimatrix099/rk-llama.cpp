@@ -3334,6 +3334,54 @@ static int ggml_cpu_try_fuse_ops(
     return 0;
 }
 
+// GGML_CPU_OP_PROF=1: time per (op, shape) on thread 0, barrier included, and per graph compute; printed at exit
+#define GGML_OP_PROF_SLOTS 512
+struct ggml_op_prof_row { int op; int64_t ne[4]; int64_t ne0[4]; uint64_t n, ns; };
+static struct ggml_op_prof_row g_op_prof[GGML_OP_PROF_SLOTS];
+static int      g_op_prof_on = -1;
+static uint64_t g_op_prof_graphs = 0, g_op_prof_graph_ns = 0, g_op_prof_node_ns = 0;
+static int ggml_op_prof_cmp(const void * a, const void * b) {
+    const uint64_t x = ((const struct ggml_op_prof_row *) a)->ns, y = ((const struct ggml_op_prof_row *) b)->ns;
+    return x < y ? 1 : x > y ? -1 : 0;
+}
+static void ggml_op_prof_print(void) {
+    qsort(g_op_prof, GGML_OP_PROF_SLOTS, sizeof(g_op_prof[0]), ggml_op_prof_cmp);
+    fprintf(stderr, "ggml-op-prof graphs %llu  total %.1f ms  in nodes %.1f ms\n", (unsigned long long) g_op_prof_graphs,
+            g_op_prof_graph_ns / 1e6, g_op_prof_node_ns / 1e6);
+    for (int i = 0; i < GGML_OP_PROF_SLOTS && g_op_prof[i].n; i++) {
+        const struct ggml_op_prof_row * r = &g_op_prof[i];
+        if (r->ns < 1000000) break;
+        fprintf(stderr, "ggml-op-prof %-16s [%5lld %5lld %5lld %3lld] src0 [%5lld %5lld %5lld %3lld]  n %7llu  total %8.1f ms  avg %7.1f us\n",
+                ggml_op_name((enum ggml_op) r->op), (long long) r->ne[0], (long long) r->ne[1], (long long) r->ne[2], (long long) r->ne[3],
+                (long long) r->ne0[0], (long long) r->ne0[1], (long long) r->ne0[2], (long long) r->ne0[3],
+                (unsigned long long) r->n, r->ns / 1e6, r->ns / 1e3 / r->n);
+    }
+}
+static bool ggml_op_prof_enabled(void) {
+    if (g_op_prof_on < 0) {
+        const char * env = getenv("GGML_CPU_OP_PROF");
+        g_op_prof_on = env && atoi(env) != 0;
+        if (g_op_prof_on) atexit(ggml_op_prof_print);
+    }
+    return g_op_prof_on > 0;
+}
+static void ggml_op_prof_add(const struct ggml_tensor * node, uint64_t ns) {
+    const struct ggml_tensor * s0 = node->src[0];
+    uint64_t h = (uint64_t) node->op * 1000003u;
+    for (int i = 0; i < 4; i++) h = h * 1000003u + (uint64_t) node->ne[i] + (s0 ? (uint64_t) s0->ne[i] * 7919u : 0);
+    for (int probe = 0; probe < GGML_OP_PROF_SLOTS; probe++) {
+        struct ggml_op_prof_row * r = &g_op_prof[(h + probe) % GGML_OP_PROF_SLOTS];
+        bool same = r->n && r->op == (int) node->op;
+        for (int i = 0; i < 4 && same; i++) same = r->ne[i] == node->ne[i] && r->ne0[i] == (s0 ? s0->ne[i] : 0);
+        if (r->n == 0) {
+            r->op = (int) node->op;
+            for (int i = 0; i < 4; i++) { r->ne[i] = node->ne[i]; r->ne0[i] = s0 ? s0->ne[i] : 0; }
+            same = true;
+        }
+        if (same) { r->n++; r->ns += ns; g_op_prof_node_ns += ns; return; }
+    }
+}
+
 static thread_ret_t ggml_graph_compute_thread(void * data) {
     struct ggml_compute_state * state = (struct ggml_compute_state *) data;
     struct ggml_threadpool    * tp    = state->threadpool;
@@ -3374,6 +3422,9 @@ static thread_ret_t ggml_graph_compute_thread(void * data) {
             continue;
         }
 
+        const bool op_prof = state->ith == 0 && g_op_prof_on > 0;
+        const int64_t t_op = op_prof ? ggml_time_us() : 0;
+
         // TODO: move fused-op detection into ggml_graph_plan so fusion decisions are made once at planning time
         // Try fused ops, fall back to normal compute
         const int n_fused = ggml_cpu_try_fuse_ops(cgraph, node_n, &params, cplan);
@@ -3391,6 +3442,9 @@ static thread_ret_t ggml_graph_compute_thread(void * data) {
 
         if (node_n + 1 < cgraph->n_nodes) {
             ggml_barrier(state->threadpool);
+        }
+        if (op_prof) {
+            ggml_op_prof_add(node, (uint64_t) (ggml_time_us() - t_op) * 1000);
         }
     }
 
@@ -3635,6 +3689,7 @@ enum ggml_status ggml_graph_compute(struct ggml_cgraph * cgraph, struct ggml_cpl
     struct ggml_threadpool * threadpool = cplan->threadpool;
 
     bool disposable_threadpool = false;
+    const int64_t t_graph = ggml_op_prof_enabled() ? ggml_time_us() : 0;
 
     if (threadpool == NULL) {
         //GGML_PRINT_DEBUG("Threadpool is not specified. Will create a disposable threadpool : n_threads %d\n", n_threads);
@@ -3696,6 +3751,10 @@ enum ggml_status ggml_graph_compute(struct ggml_cgraph * cgraph, struct ggml_cpl
 
     if (disposable_threadpool) {
         ggml_threadpool_free(threadpool);
+    }
+    if (g_op_prof_on > 0) {
+        g_op_prof_graphs++;
+        g_op_prof_graph_ns += (uint64_t) (ggml_time_us() - t_graph) * 1000;
     }
 
     return ret;

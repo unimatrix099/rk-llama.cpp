@@ -1959,6 +1959,7 @@ public:
         prompt_tokens.clear();
         prompt_pos = 0;
         hist.clear();
+        codec_codes.clear();
         gen_state.reset();
         pending_tail = false;
         pcm_sent = 0;
@@ -2111,8 +2112,16 @@ public:
             } else {
                 hist.insert(hist.end(), codes.begin(), codes.end());
                 lfm3a_prof_scope ps(1);
-                if (!decode_wav(codes.data(), codes.size())) {
-                    return 1;
+                // LFM3A_CODEC_FRAMES=N (1 to 3): the codec decodes N frames per call, the audio comes in pieces of N * 80 ms.
+                // a block of frames that ends is decoded at once. on the RK3588 NPU the audio of 2 or 3 differs from the
+                // per-frame audio by 54 dB below the signal; 4 and more gave 27 dB (not understood), so 3 is the limit
+                static const int codec_frames = std::getenv("LFM3A_CODEC_FRAMES") ? std::max(1, std::min(3, std::atoi(std::getenv("LFM3A_CODEC_FRAMES")))) : 1;
+                codec_codes.insert(codec_codes.end(), codes.begin(), codes.end());
+                const bool block_ends = interleaving && !text_done && slots_left == 1;
+                if ((int) (codec_codes.size() / n_cb) >= codec_frames || block_ends) {
+                    if (!decode_pending()) {
+                        return 1;
+                    }
                 }
             }
             lfm3a_prof_scope ps(2);
@@ -2195,6 +2204,9 @@ public:
 
     // the ISTFT holds back the overlap of the last frame
     int32_t flush() override {
+        if (!decode_pending()) {
+            return 1;
+        }
         if (pending_tail) {
             if (!decode_wav(nullptr, 0)) {
                 return 1;
@@ -2219,6 +2231,7 @@ private:
         std::shuffle(order.begin(), order.end(), rng);
 
         codes.assign(n_cb, -1);
+        int32_t picked[n_cb];
         mtmd_gen_inp inp = mtmd_gen_inp_default(mctx);
         inp.type    = MTMD_GEN_PROCESS_TYPE_GEN_CODE;
         inp.embd    = const_cast<float *>(h_state);
@@ -2226,24 +2239,61 @@ private:
         inp.n_codes = codes.size();
         mtmd_gen_out out{};
 
+        // only the logits of the codebooks revealed by a pass are needed (LFM3A_HEAD_PICKED=0: all, as before)
+        static const bool head_picked = std::getenv("LFM3A_HEAD_PICKED") == nullptr || std::atoi(std::getenv("LFM3A_HEAD_PICKED")) != 0;
+        size_t n_vocab = 0;
+        // LFM3A_SCHEDULE="6,6": another number of passes than the model's (it must reveal the n_cb codebooks)
+        static const std::vector<int> sched = []() {
+            std::vector<int> v;
+            int sum = 0;
+            if (const char * e = std::getenv("LFM3A_SCHEDULE")) {
+                for (const char * c = e; *c; c++) {
+                    if (c == e || c[-1] == ',') {
+                        v.push_back(std::atoi(c));
+                        sum += v.back();
+                    }
+                }
+            }
+            if (sum != n_cb || std::any_of(v.begin(), v.end(), [](int n) { return n <= 0; })) {
+                v.assign(std::begin(schedule), std::end(schedule));
+            }
+            return v;
+        }();
         int k = 0;
-        for (int n_pick : schedule) {
-            if (mtmd_gen_audio_process(mctx, gen_state.get(), &inp, &out) != 0 || out.n_feats == 0 || out.n_feats % n_cb != 0) {
+        for (int n_pick : sched) {
+            const int n_rows = head_picked ? n_pick : n_cb;
+            if (head_picked) {
+                for (int j = 0; j < n_pick; j++) {
+                    codes[(size_t) order[(size_t) (k + j)]] = -2;
+                }
+            }
+            if (mtmd_gen_audio_process(mctx, gen_state.get(), &inp, &out) != 0 || out.n_feats == 0 || out.n_feats % n_rows != 0) {
                 LOG_ERR("mtmd_helper_gen_audio: depthformer pass failed\n");
                 return false;
             }
-            const size_t n_vocab = out.n_feats / n_cb;
+            n_vocab = out.n_feats / n_rows;
             logits.assign(out.feats, out.feats + out.n_feats);
             for (int j = 0; j < n_pick; j++, k++) {
                 const int i = order[(size_t) k];
-                float * l = logits.data() + (size_t) i * n_vocab;
+                // the rows of the picked codebooks come in codebook order
+                size_t row = (size_t) i;
+                if (head_picked) {
+                    row = 0;
+                    for (int c = 0; c < i; c++) {
+                        row += codes[(size_t) c] == -2;
+                    }
+                }
+                float * l = logits.data() + row * n_vocab;
                 apply_rep_penalty(l, n_vocab, i);
-                codes[(size_t) i] = sample(l, n_vocab);
+                picked[(size_t) j] = sample(l, n_vocab);
+            }
+            for (int j = 0; j < n_pick; j++) {
+                codes[(size_t) order[(size_t) (k - n_pick + j)]] = picked[(size_t) j];
             }
         }
 
         // the last code of every codebook ends the audio
-        const int32_t eos = (int32_t) (logits.size() / n_cb) - 1;
+        const int32_t eos = (int32_t) n_vocab - 1;
         *is_eos = std::find(codes.begin(), codes.end(), eos) != codes.end();
         if (*is_eos) {
             codes.assign(n_cb, eos);
@@ -2307,6 +2357,16 @@ private:
             }
         }
         return (int32_t) n_vocab - 1;
+    }
+
+    // the frames sampled since the last codec call
+    bool decode_pending() {
+        if (codec_codes.empty()) {
+            return true;
+        }
+        const bool ok = decode_wav(codec_codes.data(), codec_codes.size());
+        codec_codes.clear();
+        return ok;
     }
 
     // n_codes == 0 flushes the ISTFT tail
@@ -2382,6 +2442,7 @@ private:
     std::vector<float>   logits;
     std::vector<float>   fb_buf;
     std::vector<int32_t> hist; // frame-major codes of the frames so far
+    std::vector<int32_t> codec_codes; // frame-major codes of the frames not decoded yet
 
     bool pending_tail = false; // the ISTFT holds back the overlap of the last frame
     std::vector<float>   audio_pcm;

@@ -191,6 +191,10 @@ struct mtmd_subcontext {
 
     bool support_batch = false;
 
+    // lfm3a depthformer: the input projection of a hidden state, kept for the later passes of the same frame
+    std::vector<float> lfm3a_proj_h;
+    std::vector<float> lfm3a_proj;
+
     // model and backends must outlive the subcontext
     mtmd_subcontext(const mtmd_model & model, mtmd_backends & backends, const mtmd_subctx_params & params);
 

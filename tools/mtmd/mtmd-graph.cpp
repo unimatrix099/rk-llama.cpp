@@ -1042,6 +1042,7 @@ std::unique_ptr<mtmd_graph> mtmd_get_graph_builder(mtmd_subcontext * ctx, const 
                 const int64_t n_cb        = ctx->model.gen_code_embd_w->ne[2];
                 bool all_known = false;
                 int  n_frames  = 1;
+                std::vector<int> picks;
                 if (params && params->codes) {
                     GGML_ASSERT(params->codes->size() % (size_t) n_cb == 0);
                     if (gen_process == MTMD_SUBCTX_GEN_PROCESS_GEN_WAV) {
@@ -1050,9 +1051,19 @@ std::unique_ptr<mtmd_graph> mtmd_get_graph_builder(mtmd_subcontext * ctx, const 
                     } else {
                         // -1 marks a masked codebook, none masked means only the feedback embedding is needed
                         all_known = std::all_of(params->codes->begin(), params->codes->end(), [](int32_t c) { return c >= 0; });
+                        // -2 marks a masked codebook that is sampled from this pass: only their logits are computed
+                        for (size_t i = 0; i < params->codes->size(); i++) {
+                            if ((*params->codes)[i] == -2) {
+                                picks.push_back((int) i);
+                            }
+                        }
                     }
                 }
-                builder = std::make_unique<mtmd_graph_lfm3a_gen>(ctx, img, gen_process, all_known, n_frames);
+                // the later passes of a frame take the projection of the hidden state computed by its first pass
+                static const bool proj_once = std::getenv("LFM3A_PROJ_ONCE") == nullptr || std::atoi(std::getenv("LFM3A_PROJ_ONCE")) != 0;
+                const bool reuse_proj = proj_once && gen_process == MTMD_SUBCTX_GEN_PROCESS_GEN_CODE && !all_known &&
+                                        !ctx->lfm3a_proj.empty() && img.get_ro_buf() == ctx->lfm3a_proj_h;
+                builder = std::make_unique<mtmd_graph_lfm3a_gen>(ctx, img, gen_process, all_known, n_frames, std::move(picks), reuse_proj);
             } break;
         case PROJECTOR_TYPE_ZONOS3_GEN:
             {

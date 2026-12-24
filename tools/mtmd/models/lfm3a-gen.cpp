@@ -5,6 +5,7 @@
 // LFM3-Audio generation
 //
 // GEN_CODE: one MaskGIT pass of the depthformer, hidden state + known codes (-1 = masked) -> logits per codebook
+//           (-2 = masked and sampled from this pass: with any, only the logits of those codebooks are computed)
 //           once all codes are known, only the feedback embedding is built
 // GEN_WAV : a window of frames -> polar STFT frames of the liquid-codec decoder, the ISTFT runs on the host
 
@@ -129,9 +130,6 @@ ggml_tensor * mtmd_graph_lfm3a_gen::build_gen_code() {
         return fb;
     }
 
-    ggml_tensor * h_state = ggml_new_tensor_1d(ctx0, GGML_TYPE_F32, n_mmproj_embd);
-    ggml_set_name(h_state, "inp_raw");
-    ggml_set_input(h_state);
 
     // 1 for a revealed codebook, 0 for a masked one
     ggml_tensor * inp_mask = ggml_new_tensor_2d(ctx0, GGML_TYPE_F32, 1, n_cb);
@@ -139,7 +137,20 @@ ggml_tensor * mtmd_graph_lfm3a_gen::build_gen_code() {
     ggml_set_input(inp_mask);
 
     // one position per codebook: projected hidden state + token embedding or the mask embedding
-    ggml_tensor * cur = ggml_add(ctx0, build_mm(model.gen_code_proj_in_w, h_state), model.gen_code_proj_in_b);
+    // the same for every pass of a frame: computed by the first pass, an input of the others
+    ggml_tensor * cur = nullptr;
+    if (reuse_proj) {
+        cur = ggml_new_tensor_1d(ctx0, GGML_TYPE_F32, n_embd * n_cb);
+        ggml_set_name(cur, "inp_proj");
+        ggml_set_input(cur);
+    } else {
+        ggml_tensor * h_state = ggml_new_tensor_1d(ctx0, GGML_TYPE_F32, n_mmproj_embd);
+        ggml_set_name(h_state, "inp_raw");
+        ggml_set_input(h_state);
+        cur = ggml_add(ctx0, build_mm(model.gen_code_proj_in_w, h_state), model.gen_code_proj_in_b);
+        ggml_set_name(cur, "out_proj");
+        ggml_set_output(cur);
+    }
     cur = ggml_reshape_2d(ctx0, cur, n_embd, n_cb);
 
     ggml_tensor * tok = ggml_get_rows(ctx0, ggml_reshape_2d(ctx0, embd_w, n_embd, n_vocab * n_cb), inp_codes);
@@ -160,8 +171,19 @@ ggml_tensor * mtmd_graph_lfm3a_gen::build_gen_code() {
 
     cur = build_norm(cur, model.gen_code_norm_w, nullptr, NORM_TYPE_RMS, eps, -1);
     cur = build_norm(cur, model.gen_code_head_norm_w, nullptr, NORM_TYPE_RMS, eps, -1); // per codebook
-    ggml_tensor * logits = ggml_mul_mat(ctx0, embd_w, ggml_reshape_3d(ctx0, cur, n_embd, 1, n_cb)); // [n_vocab, 1, n_cb]
-    logits = ggml_reshape_2d(ctx0, logits, n_vocab, n_cb);
+    ggml_tensor * logits = nullptr;
+    if (picks.empty()) {
+        logits = ggml_mul_mat(ctx0, embd_w, ggml_reshape_3d(ctx0, cur, n_embd, 1, n_cb)); // [n_vocab, 1, n_cb]
+        logits = ggml_reshape_2d(ctx0, logits, n_vocab, n_cb);
+    } else {
+        // only the codebooks sampled from this pass, in codebook order: [n_vocab, n_picks]
+        for (int c : picks) {
+            ggml_tensor * w = ggml_view_2d(ctx0, embd_w, n_embd, n_vocab, embd_w->nb[1], (size_t) c * embd_w->nb[2]);
+            ggml_tensor * x = ggml_view_2d(ctx0, cur, n_embd, 1, cur->nb[1], (size_t) c * cur->nb[1]);
+            ggml_tensor * l = ggml_mul_mat(ctx0, w, x); // [n_vocab, 1]
+            logits = logits ? ggml_concat(ctx0, logits, l, 1) : l;
+        }
+    }
     ggml_set_name(logits, "out_feats");
     ggml_set_output(logits);
     ggml_build_forward_expand(gf, logits);
