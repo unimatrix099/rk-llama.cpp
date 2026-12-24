@@ -66,7 +66,7 @@ async def turn(ws, n, path, out_rate):
     fa = f"{first_audio:.2f}s" if first_audio else "-"
     speed = f"{a_secs / (total - first_audio):.2f}x real time, worst lag {worst_lag * 1000:+.0f} ms, late chunks {n_late}" if a_secs else "no audio"
     print(f"[turn {n}] heard {secs:.2f}s | first text {ft}, first audio {fa}, done {total:.2f}s | audio {a_secs:.2f}s, {speed}"
-          f" | calls={calls} text={text.strip()[:300]!r}", flush=True)
+          f" | calls={calls} text={text.strip()!r}", flush=True)
 
 
 async def main():

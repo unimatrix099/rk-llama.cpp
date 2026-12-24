@@ -1,0 +1,49 @@
+final-rt-cpu.log: replies 12 (transcripts 12), with differences 0, words 0/391
+  reply 3: 1 of 58 words, words differ
+    text : A robot named Unit-7 was built to clean floors, but one rainy day it found a broken toaster and a cookbook tucked under the kitchen sink. Curious, it picked up 
+    heard: A robot named Unit 7 was built to clean floors, but one rainy day found a broken toaster and a cookbook tucked under the kitchen sink. Curious, it picked up the
+final-rt.log: replies 12 (transcripts 12), with differences 1, words 1/410
+  reply 2: 1 of 36 words, words differ
+    text : A rainbow forms when sunlight passes through water droplets in the air and is refracted, reflected, and refracted again. This splits the light into its constitu
+    heard: Rainbow forms when sunlight passes through water droplets in the air and is refracted, reflected, and refracted again. This splits the light into its constituen
+  reply 4: 27 of 40 words, audio ends early
+    text : Pack water, snacks, layered clothing, a map or GPS, a first-aid kit, and a small emergency shelter like a rain cover or bivy sack. Also bring a headlamp, extra 
+    heard: Pack water, snacks, layered clothing, a map or GPS, a first aid kit.
+  reply 5: 1 of 47 words, words differ
+    text : The sky is blue during the day because the atmosphere scatters short wavelengths of light, like blue, more than longer ones. At sunset, the sun is low, so its l
+    heard: The sky is blue during the day because the atmosphere scatters short wavelengths of light, like blue, more than longer ones. At sunsets, the sun is low, so its 
+  reply 8: 2 of 34 words, words differ
+    text : A rainbow forms when sunlight enters a water droplet and is refracted, reflected, and refracted again inside the droplet. This process splits the light into its
+    heard: A rainbow forms when sunlight enters a water droplet and is refracted, reflected, and refracted and refracted again inside the droplet. This process splits the 
+exp-rt-omni-npu.log: replies 12 (transcripts 12), with differences 4, words 31/430
+  reply 1: 1 of 20 words, words differ
+    text : The capital of France is Paris, and it's famous for its art, fashion, and historic landmarks like the Eiffel Tower.
+    heard: The capital of France is Paris, and it's famous for its art, fashion, fashion, and historic landmarks like the Eiffel Tower.
+  reply 9: 1 of 57 words, words differ
+    text : A robot named Nova was built to clean and organize, but it was sent to a village where it met a farmer named Leo. Leo taught Nova how to cook by showing it simp
+    heard: Robot named Nova was built to clean and organize. But it was sent to a village where it met a farmer named Leo. Leo taught Nova how to cook by showing it simple
+  reply 12: 1 of 52 words, words differ
+    text : Keep your bedroom cool, dark, and quiet; use a white-noise machine or earplids; and avoid screens before bed to reduce blue light. Also, try a consistent bedtim
+    heard: Keep your bedroom cool, dark, and quiet. Use a white noise machine or earplugs, and avoid screens before bed to reduce blue light. Also, try a consistent bedtim
+exp-rt-omni-npu-c2.log: replies 12 (transcripts 12), with differences 3, words 3/478
+  reply 5: 1 of 43 words, words differ
+    text : The sky is blue during the day because the atmosphere scatters blue light more than other colors. At sunset, the sun is low, so its light travels through more a
+    heard: The sky is blue during the day because the atmosphere scatters blue light more than other colors. At sunsets, the sun is low, so its light travels through more 
+  reply 6: 11 of 16 words, audio ends early
+    text : Keep a consistent sleep schedule, make your bedroom dark and cool, and avoid screens before bed.
+    heard: Keep a consistent sleep schedule.
+  reply 8: 1 of 25 words, words differ
+    text : A rainbow forms when sunlight enters the atmosphere and is refracted, reflected, and refracted again by water droplets, spreading the light into the visible spe
+    heard: A rainbow forms when sunlight enters the atmosphere and is refracted and refracted again by water droplets, spreading the light into the visible spectrum.
+  reply 11: 1 of 43 words, words differ
+    text : The sky is blue during the day because the atmosphere scatters blue light in all directions, while at sunset, the sun is low and its light passes through more a
+    heard: The sky is blue during the day because the atmosphere stutters blue light in all directions. While at sunset, the sun is low and its light passes through more a
+exp-rt-omni-npu-c2-2.log: replies 12 (transcripts 12), with differences 4, words 14/400
+exp-rt-omni-npu-c2-3.log: replies 12 (transcripts 12), with differences 0, words 0/450
+  reply 2: 1 of 28 words, words differ
+    text : A rainbow forms when sunlight passes through water droplets in the air. The light is refracted, reflected, and refracted again, spreading into the spectrum of c
+    heard: Rainbow forms when sunlight passes through water droplets in the air. The light is refracted, reflected, and refracted again, spreading into the spectrum of col
+  reply 12: 1 of 37 words, words differ
+    text : Keep your bedroom cool, dark, and quiet; use a white noise machine or earplugs; and avoid screens before bed to reduce blue light exposure. These help your body
+    heard: Keep your bedroom cool, dark, and quiet. Use a white noise machine or earplugs, and avoid screens before bed to reduce blue light exposure. Bees help your body 
+exp-rt-omni-npu-p2.log: replies 12 (transcripts 12), with differences 2, words 2/447

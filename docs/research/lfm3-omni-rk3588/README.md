@@ -1,17 +1,20 @@
 # LFM3-Omni-2B on the RK3588 NPU: spoken replies faster than real time
 
-**Result (2026-12-24).** LFM3-Omni-2B answers a spoken question with speech on the Orange Pi 5 Ultra (RK3588, 16 GB)
-at 1.11–1.23× real time over the `/v1/realtime` endpoint of `llama-server`, with the first audio 0.45–0.7 s after the
-user stops speaking. The CPU alone reaches 0.78–0.91×. Plain speech synthesis runs at 1.29× (CPU: 0.89×).
+**Result (2026-12-24, after the second speed round).** LFM3-Omni-2B answers a spoken question with speech on the
+Orange Pi 5 Ultra (RK3588, 16 GB) at 1.18–1.39× real time over the `/v1/realtime` endpoint of `llama-server`, with the
+first audio 0.5–0.9 s after the user stops speaking. The CPU alone reaches 0.78–0.91×. Plain speech synthesis runs at
+1.45× (CPU: 0.89×). Before the second round the NPU figures were 1.11–1.23× and 1.29×
+(see [Second speed round](#second-speed-round-eleven-experiments)).
 
 | | CPU (Q4_0, 4 × A76) | NPU (`omni-npu.env`) |
 |---|---|---|
-| Speech synthesis (`llama-tts`), generation only | 0.89× real time | **1.29×** |
+| Speech synthesis (`llama-tts`), generation only | 0.89× real time | **1.45×** |
 | Words wrongly heard back by a recognizer (20 runs, 352 words; CPU 10 runs, 176 words) | 0 | 2 (0.6%) |
-| Realtime spoken reply, six single questions | 0.85–0.89× | **1.14–1.22×** |
-| Realtime spoken reply, the same six as one conversation | 0.78–0.91× | **1.11–1.23×** |
-| Longest wait a player would have for audio (single / conversation) | 6.1 s / 5.0 s | 0.06 s / 0.41 s |
-| First audio after the end of speech | 0.66–0.79 s | 0.45–0.71 s |
+| Realtime spoken reply, six single questions (NPU: three runs of the six) | 0.85–0.89× | **1.24–1.39×** |
+| Realtime spoken reply, the same six as one conversation (NPU: three runs) | 0.78–0.91× | **1.18–1.33×** |
+| Longest wait a player would have for audio (single / conversation) | 6.1 s / 5.0 s | 0.01 s / 0.08 s |
+| First audio after the end of speech | 0.66–0.79 s | 0.49–0.91 s |
+| Realtime replies whose audio stopped before the text was finished | 0 of 12 | 2 of 48 (see [Limits](#limits-and-what-is-not-done)) |
 | Spoken command → tool call, realtime | 3.0–5.0 s | 1.2–2.7 s |
 | Tool calls, 7 commands (spoken / typed) | 7/7, 7/7 | 7/7, 7/7 |
 | Speech recognition, 13 recordings, 118 words | 1 word differs ("30%" for "thirty percent") | the same |
@@ -19,7 +22,7 @@ user stops speaking. The CPU alone reaches 0.78–0.91×. Plain speech synthesis
 | Peak memory (speech only / with images) | 2.8 / 3.4 GB | 3.0 / 4.8 GB |
 
 "Real time" means the audio is produced as fast as it plays: one speech frame is 80 ms, so real time needs
-12.5 frames per second. Nobody has listened to the audio; its quality is judged only by a speech recognizer
+12.5 frames per second. In this document the audio's quality is judged only by a speech recognizer
 (qwen3-asr-0.6b) reading it back.
 
 The code is on branch `feat/lfm3-omni-npu` (cut from `feat/lfm3-npu`). The earlier CPU-only tests of this model are
@@ -45,6 +48,7 @@ kill $(cat server.pid)
 | `RKNPU_NAME_PIPELINES="a.gen=W8A8_STANDARD,..."` | The projector file (depthformer, audio decoder, audio and vision encoders) runs 8-bit |
 | `RKNPU_LMHEAD_W4=0` | The vocabulary projection runs 8-bit |
 | `GGML_CPU_FA_GROUPED_3PASS=1` | Faster CPU attention at decode (see below) |
+| `LFM3A_CODEC_FRAMES=2` | The audio decoder runs once per two frames; the audio arrives in pieces of 160 ms |
 | `-mmdev RKNPU` (server argument) | Puts the projector file on the NPU |
 
 Files needed on the board: `LFM3-Omni-2B-Q4_0.gguf`, `mmproj-LFM3-Omni-2B-Q8_0.gguf` and the 142 code files in
@@ -65,13 +69,16 @@ that only audio frames. A text slot is one backbone step with the vocabulary pro
 
 Time per slot (ms), measured with `LFM3A_PROF=1`:
 
-| | CPU | NPU, first try (4-bit backbone only) | NPU, final |
-|---|---|---|---|
-| Depthformer | 37 | 40 | 17.8 |
-| Audio decoder | 6.1 | 6.0 | 5.9 |
-| Backbone step, audio slot | 45 | 43.5 | 35.7 |
-| **Audio frame** | **88** | **90** | **59** |
-| Backbone step, text slot | – | – | 43 |
+| | CPU | NPU, first try (4-bit backbone only) | NPU, first round | NPU, second round |
+|---|---|---|---|---|
+| Depthformer | 37 | 40 | 17.8 | 13.5 |
+| Audio decoder | 6.1 | 6.0 | 5.9 | 3.7 |
+| Backbone step, audio slot | 45 | 43.5 | 35.7 | 36 |
+| **Audio frame** | **88** | **90** | **59** | **53** |
+| Backbone step, text slot | – | – | 43 | 40 |
+
+The text slot's 40 ms is from plain text generation (25.3 tokens/s, `textgen.py`); the 43 of the first round was
+measured inside a spoken reply.
 
 What the NPU's backbone step is made of: 29 ms inside the NPU, which is the time to read the 0.85 GB of 4-bit
 weights once at the memory bus's ~29 GB/s. The remaining 7 ms is activation preparation and the CPU's operations
@@ -87,10 +94,65 @@ reach real time (0.86×).
 | GPTQ codes for the Omni backbone, from the Q8_0 weights | Text KLD 0.61 → 0.21; tool calls 6/7 → 7/7 | `RKNPU_W4_CODES`, tool `docs/backend/rknpu2-w4a4-sim/gptq-w4.cpp` |
 | The vocabulary projection is skipped on audio frames whose next slot is also audio: `llama_set_embeddings_only()` | Backbone step 39.9 → 36.7 ms; audio bit-identical | `src/llama-graph.cpp`, `tools/mtmd/mtmd-helper-gen.cpp` |
 | Three-pass CPU attention kernel for decode, opt-in | 19.25 → 19.97 t/s at a 4096-token context | `ggml/src/ggml-cpu/ops.cpp` |
-| Profiles: `LFM3A_PROF=1` (stages per slot and per 500 positions), `MTMD_ENC_PROF=1` (build, inputs, compute per projector call), `GGML_FA_PROF=1` (attention passes) | measurement only | `tools/mtmd/`, `ggml/src/ggml-cpu/ops.cpp` |
+| Depthformer output scores only for the codebooks sampled in the pass (codes marked `-2`); input projection computed by the first pass of a frame and reused by the others | Depthformer 17.8 → 13.5 ms; audio bit-identical | `tools/mtmd/models/lfm3a-gen.cpp`, `mtmd-graph.cpp`, `mtmd-subcontext.cpp`, `mtmd-helper-gen.cpp` |
+| Audio decoder on `LFM3A_CODEC_FRAMES` frames per call (a block of frames that ends is decoded at once) | 5.9 → 3.7 ms per frame with 2 | `tools/mtmd/mtmd-helper-gen.cpp` |
+| `LFM3A_SCHEDULE` (codebooks revealed per depthformer pass), off by default | 13.5 → 10.0 ms with `6,6` | `tools/mtmd/mtmd-helper-gen.cpp` |
+| Profiles: `LFM3A_PROF=1` (stages per slot and per 500 positions), `MTMD_ENC_PROF=1` (build, inputs, compute per projector call), `GGML_FA_PROF=1` (attention passes), `GGML_CPU_OP_PROF=1` (CPU time per operation and shape) | measurement only | `tools/mtmd/`, `ggml/src/ggml-cpu/ops.cpp`, `ggml/src/ggml-cpu/ggml-cpu.c` |
 
 `LFM3A_SKIP_HEAD=0` turns the projection skip off. All switches are read from the environment; without them the build
-behaves as `feat/lfm3-npu` does.
+behaves as `feat/lfm3-npu` does, except for the two depthformer changes of the second round, which are on by default
+and leave the output bit-identical (`LFM3A_HEAD_PICKED=0`, `LFM3A_PROJ_ONCE=0` turn them off).
+
+## Second speed round: eleven experiments
+
+Each experiment was measured with `scripts/bench.sh` (one fixed sentence, 96 frames, stage times from `LFM3A_PROF=1`,
+and the MD5 of the audio to see whether it changed). Baseline of the round: depthformer 18.2 ms, audio decoder 6.0 ms,
+backbone step 36.8 ms.
+
+| # | Experiment | Result | Kept |
+|---|---|---|---|
+| 1 | Clock frequencies under load; 3 threads; little cores added; pinned threads | CPU, NPU and memory clocks already at their maximum. 3 threads: 1.13× instead of 1.20×; cores 3–7: 0.97×; `OMP_PROC_BIND`: no change | no |
+| 2 | Per-operation CPU profile (`GGML_CPU_OP_PROF=1`) | Found that the depthformer's output scores (12 codebooks × 2017 codes × 1024, on the CPU) cost 1.33 ms per pass, 4 ms per frame | tool |
+| 3 | Depthformer output scores only for the codebooks sampled in the pass (4 of 12) | Depthformer 17.7 → 15.0 ms; audio bit-identical | **yes** |
+| 4 | Depthformer input projection once per frame instead of in each of the three passes | Depthformer 15.3 → 13.4 ms; audio bit-identical | **yes** |
+| 5 | Audio decoder on several frames per call (`LFM3A_CODEC_FRAMES`) | Per frame: 5.9 ms (1), 3.7 ms (2), 3.1 ms (3), 2.7 ms (4). With 2 or 3 the audio differs from the per-frame audio by 54 dB below the signal (largest sample difference 85 of 32768); with 4 or more by 27 dB, so 2 is used | **yes**, 2 |
+| 6 | Fewer NPU cores | Backbone step 36.8 ms (3 cores), 45.5 ms (2), 76.6 ms (1) | no |
+| 7 | 4-bit vocabulary projection (`RKNPU_LMHEAD_W4=1`, and forced by name) | No change in speed or output: the projection of this file is already 4-bit | no |
+| 8 | Depthformer with 4-bit weights (`a.gen.code=W4A8_HADAMARD`) | 13.7 ms against 13.5 ms and other samples: its products are not limited by reading the weights | no |
+| 9 | Two depthformer passes per frame instead of three (`LFM3A_SCHEDULE=6,6`), or one (`12`) | Depthformer 13.5 → 10.0 ms (two), 6.7 ms (one). Not what the model was trained with; other samples | option (`omni-npu-p2.env`) |
+| 10 | A share of each backbone product on the CPU while the NPU computes the rest (a NEON kernel on the same packed 4-bit weights, on the team thread that has no NPU core) | Audio bit-identical, no gain at 4–13% of the columns (37.1 ms), slower at 20% (41.5 ms). The kernel reaches 6–7 GB/s alone, but with the NPU running every byte the CPU reads slows the NPU by as much. Code removed | no |
+| 11 | Software prefetch of the key/value rows in the CPU attention kernel | 2048-token context: 23.25 → 22.8 tokens/s. Code removed | no |
+
+**What the profiles say about the rest.** A frame is now about 53 ms. About 41 ms of it is inside NPU calls, and the
+backbone's part (30 ms) is bound by memory speed: its time per product is 37 µs plus the weight bytes at 29.6 GB/s
+(142 products per step). A sampling profile (`perf`) of the generation phase shows 65% of the four threads' time
+waiting for the NPU; no single CPU function is above 5%.
+
+A probe with a plain memory-reading loop on the little cores gave 12.9 GB/s beside the running NPU, which suggested
+spare memory speed; experiment 10 showed that it is not available to a kernel that reads the weights.
+
+**Result of the round** (`ttseval.sh`, `rteval.sh`; the realtime rows of the last two columns are 6 + 6 replies,
+the "kept" column 18 + 18):
+
+| | Before | Experiments 3 and 4 | + two-frame decoder (kept, `omni-npu.env`) | + two passes (`omni-npu-p2.env`) |
+|---|---|---|---|---|
+| Speech synthesis, 20 runs | 1.29× | 1.40× | **1.45×** | 1.54× |
+| Word errors in those 20 runs (352 words) | 2 | 2 | 2 | 2 |
+| Realtime, single questions | 1.14–1.22× | 1.11–1.33× | **1.24–1.39×** | 1.31–1.49× |
+| Realtime, conversation turns 1–2 | 1.19–1.23× | 1.26–1.27× | **1.28–1.33×** | 1.34–1.42× |
+| Realtime, conversation turns 3–6 | 1.11–1.15× | 1.16–1.22× | **1.18–1.27×** | 1.26–1.31× |
+| Worst lag, single / conversation | 63 / 413 ms | 7 / 246 ms | **14 / 79 ms** | 13 / 4 ms |
+| First audio after the end of speech | 0.45–0.71 s | 0.44–0.86 s | 0.49–0.91 s | 0.48–0.75 s |
+
+The word errors of the first three columns are "turned" heard as "turn" in both seeds; with two passes they are
+that word once and "30%" written for "thirty percent" once. The 1.11× in the second column is a reply whose audio
+stopped early (see Limits), so most of its time was the slower text phase.
+
+**The kept changes do not change what is generated.** All 20 files of the speech check are byte-identical to the files
+made before the round (with the per-frame decoder). With a fixed server seed (`--seed 7`) a three-turn realtime
+conversation is reproducible, and its audio is byte-identical with experiments 3 and 4 switched off
+(`LFM3A_HEAD_PICKED=0 LFM3A_PROJ_ONCE=0`): 1.16–1.20× without them, 1.25–1.29× with them. Text KLD is unchanged
+(0.212384).
 
 ## Accuracy
 
@@ -133,8 +195,20 @@ The agent set's own transcription test uses the user prompt "Transcribe the audi
 it the CPU transcribes 4 of 7 recordings (it answers two questions and cuts one sentence short) and the final
 configuration 2 of 7 (four cut short). The recognition check above replaces it.
 
-**Realtime replies** (`rteval.sh`): the recognizer's transcript of each of the 12 spoken replies matches the reply's
-text (`results/realtime-omni-npu.txt`).
+**Realtime replies** (`rteval.sh`, scored by `rtscore.py`): the recognizer's transcript of each spoken reply is
+compared with the reply's text, word by word (`results/speed2-realtime-scores.txt`).
+
+| Configuration | Replies | Replies with a difference | Words that differ |
+|---|---|---|---|
+| CPU | 12 | 0 | 0 / 391 |
+| NPU before the second round | 12 | 1 | 1 / 410 |
+| NPU, experiments 3 and 4 | 12 | 4, one of them audio that stopped early | 31 / 430 |
+| NPU, kept configuration, three runs | 36 | 7, one of them audio that stopped early | 17 / 1328 |
+| NPU, two passes | 12 | 2 | 2 / 447 |
+
+Apart from the two replies that stopped early, the differences are single words: a repeated word ("fashion,
+fashion"), a dropped article, "sunsets" for "sunset". An earlier version of this document said that all 12 replies
+of the first round matched; that was checked by eye on texts cut at 300 characters, and the scorer finds one word.
 
 ## Realtime test
 
@@ -143,9 +217,12 @@ the moment a player that started at the first chunk would need it. "Worst lag" i
 
 | Six questions | NPU speed | NPU worst lag | CPU speed | CPU worst lag |
 |---|---|---|---|---|
-| One session each | 1.14–1.22× | 1–63 ms | 0.85–0.89× | 0.9–6.1 s |
-| One conversation, turns 1–2 | 1.19–1.23× | 7–31 ms | 0.80–0.91× | 0.9–3.9 s |
-| One conversation, turns 3–6 | 1.11–1.15× | 176–413 ms | 0.78–0.84× | 2.4–5.0 s |
+| One session each | 1.24–1.39× | 0–14 ms | 0.85–0.89× | 0.9–6.1 s |
+| One conversation, turns 1–2 | 1.28–1.33× | 0–10 ms | 0.80–0.91× | 0.9–3.9 s |
+| One conversation, turns 3–6 | 1.18–1.27× | 0–79 ms | 0.78–0.84× | 2.4–5.0 s |
+
+The NPU columns are three runs of the kept configuration. The two paragraphs below describe the first round
+(1.11–1.23×, worst lag up to 413 ms); the causes are the same, the margins are now wider.
 
 **Why there is any lag on the NPU.** While the text is still being written, six text slots (6 × 43 ms) come between
 every twelve audio frames, so one second of audio (0.96 s) costs about 0.97 s at the start of a session and about
@@ -181,10 +258,22 @@ in the checkout.
 
 ## Limits and what is not done
 
-- **Nobody has listened to the audio.** Word errors measure intelligibility, not voice quality.
-- **The margin in the interleaved phase is thin** (about 1.0× at the start of a session and 0.9× at 1500 tokens, while text is still being written). Options not done:
-  - compute the depthformer's input projection once per frame instead of three times (about 1.8 ms per frame);
-  - NPU attention at decode for head size 128, or an 8-bit key/value cache, for long conversations;
+- **Voice quality is not measured here.** Word errors measure intelligibility. The audio of both rounds is in
+  `omni-audio/` on the workstation for listening (not in the repository).
+- **Some replies stop speaking early.** In 2 of the 48 NPU realtime replies of the second round the audio ended
+  after the first sentence while the text went on ("Keep a consistent sleep schedule." of a three-part answer). The
+  depthformer sampled the end-of-audio code. It is not caused by the round's changes (they leave the audio
+  byte-identical, see above). It was not seen in the 12 CPU replies or the 12 NPU replies of the first round; the
+  samples are too small to say whether the NPU configuration makes it more frequent. Not investigated.
+- **The two-pass option is not validated by ear.** It gives 1.26–1.49× and the same word errors, but the model
+  was trained with three passes.
+- **The interleaved phase** (six text slots of 40 ms between every twelve audio frames) is still the slowest part:
+  about 0.88 s of work per 0.96 s of audio at the start of a session.
+- **What is left on the speed side**, none of it done:
+  - fewer, larger backbone products (gate and up share their input, as do q, k and v): each product has 37 µs of
+    fixed cost, 5.3 ms per step in all; merging needs shared rotation signs, new GPTQ codes and adjacent weights;
+  - NPU attention at decode for head size 128, or an 8-bit key/value cache, for long conversations
+    (2.5 ms per step per 1000 tokens of context);
   - cap or trim the session context in the server.
 - **The GPTQ codes were calibrated on text only** (wikitext-2). Speech frames were not in the calibration data; the
   speech results above are with these codes.
@@ -203,11 +292,13 @@ All scripts are in `scripts/`; copy them to `~/omni-tests` on the board. Results
 | Build | `scripts/sync.sh` from the repository root (copies changed files, builds `llama-tts`, `llama-server`, `llama-bench`) |
 | GPTQ codes (30 min) | `taskset -c 4-7 env OMP_NUM_THREADS=4 ~/w4sim/gptq-w4 $M/LFM3-Omni-2B-Q8_0.gguf ~/omni-tests/w4-gptq --gptq --target $M/LFM3-Omni-2B-Q4_0.gguf --calib-model $M/LFM3-Omni-2B-Q8_0.gguf --calib-text ~/wikitext-2-raw/wiki.train.raw --chunks 64` |
 | Speech check | `CFGS="cpu omni-npu" SEEDS="1 2" ./ttseval.sh` |
+| Stage times of one sentence | `./bench.sh <tag> 3`, with any switch in front, e.g. `LFM3A_CODEC_FRAMES=1 ./bench.sh c1 3`; `python3 wavdiff.py a.wav b.wav` compares two results |
+| Text speed and output hashes | `./serve.sh omni-npu && python3 textgen.py 8099` |
 | Text KLD | `./kld.sh cpu omni-npu` |
 | Agent tests | `./agent.sh omni-npu` |
 | Speech recognition | `./serve.sh omni-npu && ~/venv-lfm3/bin/python asr.py 8099` |
 | Spoken questions | `./mkq.sh` (speaks `questions.txt` on the CPU, male voice) |
-| Realtime test | `./rteval.sh omni-npu` |
+| Realtime test | `./rteval.sh omni-npu > rt.log; python3 rtscore.py rt.log` |
 | Stage profile | `LFM3A_PROF=1 MTMD_ENC_PROF=1 RKNPU_PROFILE=1 bash tts1.sh ~/rk-llama.cpp-omni/build tag -mmdev RKNPU` after sourcing the env file |
 
 Board conventions as in the other documents: `ulimit -n 65536`, `taskset -c 4-7`, 4 threads, one NPU process at a

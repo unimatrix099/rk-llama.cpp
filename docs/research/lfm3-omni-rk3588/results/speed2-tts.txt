@@ -1,0 +1,63 @@
+omni-npu   t1 s1 err  0/24 frames   96 gen   5.33s | asr: The quick brown fox jumps over the lazy dog, and then it runs back home through the quiet forest before the sun goes down.
+omni-npu   t2 s1 err  1/17 frames   66 gen   3.89s | asr: Your timer for the pasta is set to ten minutes, and I turn the kitchen light on.
+omni-npu   t3 s1 err  0/18 frames   78 gen   4.47s | asr: Tomorrow in Bucharest, it will be cloudy in the morning, with light rain after four in the afternoon.
+omni-npu   t4 s1 err  0/17 frames   67 gen   3.88s | asr: There are 120 minutes in two hours, so you have plenty of time to finish.
+omni-npu   t5 s1 err  0/16 frames   68 gen   3.91s | asr: Please remember to water the plants on the balcony and close the window before you leave.
+omni-npu   t6 s1 err  0/17 frames   70 gen   4.01s | asr: I could not find that song, but I can play some jazz from your favorite playlist instead.
+omni-npu   t7 s1 err  0/14 frames   58 gen   3.39s | asr: The train to the airport leaves from platform 7 at a quarter past nine.
+omni-npu   t8 s1 err  0/19 frames   82 gen   4.66s | asr: To make the dough, mix flour, water, salt, and a little yeast, then let it rest for an hour.
+omni-npu   t9 s1 err  0/16 frames   64 gen   3.69s | asr: The living room light is off now, and the bedroom light is set to thirty percent.
+omni-npu   t10 s1 err  0/18 frames   86 gen   4.86s | asr: Scientists measured the temperature of the lake every morning for three years and published the results last week.
+omni-npu   t1 s2 err  0/24 frames  100 gen   5.68s | asr: The quick brown fox jumps over the lazy dog, and then it runs back home through the quiet forest before the sun goes down.
+omni-npu   t2 s2 err  1/17 frames   60 gen   3.48s | asr: Your timer for the pasta is set to ten minutes, and I turn the kitchen light on.
+omni-npu   t3 s2 err  0/18 frames   80 gen   4.56s | asr: Tomorrow in Bucharest, it will be cloudy in the morning, with light rain after four in the afternoon.
+omni-npu   t4 s2 err  0/17 frames   70 gen   4.01s | asr: There are 120 minutes in two hours, so you have plenty of time to finish.
+omni-npu   t5 s2 err  0/16 frames   66 gen   3.82s | asr: Please remember to water the plants on the balcony and close the window before you leave.
+omni-npu   t6 s2 err  0/17 frames   68 gen   3.91s | asr: I could not find that song, but I can play some jazz from your favorite playlist instead.
+omni-npu   t7 s2 err  0/14 frames   60 gen   3.53s | asr: The train to the airport leaves from platform seven at a quarter past nine.
+omni-npu   t8 s2 err  0/19 frames   96 gen   5.41s | asr: To make the dough, mix flour, water, salt, and a little yeast, then let it rest for an hour.
+omni-npu   t9 s2 err  0/16 frames   64 gen   3.73s | asr: The living room light is off now, and the bedroom light is set to thirty percent.
+omni-npu   t10 s2 err  0/18 frames   90 gen   5.17s | asr: Scientists measured the temperature of the lake every morning for three years, and published the results last week.
+== omni-npu   runs 20 words 352 WER 0.6%  frames 1489 in 85.4s = 17.44 frames/s = 1.40x real time (generation only)
+omni-npu-c2 t1 s1 err  0/24 frames   96 gen   5.22s | asr: The quick brown fox jumps over the lazy dog, and then it runs back home through the quiet forest before the sun goes down.
+omni-npu-c2 t2 s1 err  1/17 frames   66 gen   3.66s | asr: Your timer for the pasta is set to ten minutes, and I turn the kitchen light on.
+omni-npu-c2 t3 s1 err  0/18 frames   78 gen   4.31s | asr: Tomorrow in Bucharest, it will be cloudy in the morning, with light rain after four in the afternoon.
+omni-npu-c2 t4 s1 err  0/17 frames   67 gen   3.73s | asr: There are 120 minutes in two hours, so you have plenty of time to finish.
+omni-npu-c2 t5 s1 err  0/16 frames   68 gen   3.82s | asr: Please remember to water the plants on the balcony and close the window before you leave.
+omni-npu-c2 t6 s1 err  0/17 frames   70 gen   3.88s | asr: I could not find that song, but I can play some jazz from your favorite playlist instead.
+omni-npu-c2 t7 s1 err  0/14 frames   58 gen   3.32s | asr: The train to the airport leaves from platform seven at a quarter past nine.
+omni-npu-c2 t8 s1 err  0/19 frames   82 gen   4.52s | asr: To make the dough, mix flour, water, salt, and a little yeast, then let it rest for an hour.
+omni-npu-c2 t9 s1 err  0/16 frames   64 gen   3.57s | asr: The living room light is off now, and the bedroom light is set to thirty percent.
+omni-npu-c2 t10 s1 err  0/18 frames   86 gen   4.70s | asr: Scientists measured the temperature of the lake every morning for three years and published the results last week.
+omni-npu-c2 t1 s2 err  0/24 frames  100 gen   5.45s | asr: The quick brown fox jumps over the lazy dog, and then it runs back home through the quiet forest before the sun goes down.
+omni-npu-c2 t2 s2 err  1/17 frames   60 gen   3.35s | asr: Your timer for the pasta is set to ten minutes, and I turn the kitchen light on.
+omni-npu-c2 t3 s2 err  0/18 frames   80 gen   4.37s | asr: Tomorrow in Bucharest, it will be cloudy in the morning, with light rain after four in the afternoon.
+omni-npu-c2 t4 s2 err  0/17 frames   70 gen   3.89s | asr: There are 120 minutes in two hours, so you have plenty of time to finish.
+omni-npu-c2 t5 s2 err  0/16 frames   66 gen   3.66s | asr: Please remember to water the plants on the balcony and close the window before you leave.
+omni-npu-c2 t6 s2 err  0/17 frames   68 gen   3.77s | asr: I could not find that song, but I can play some jazz from your favorite playlist instead.
+omni-npu-c2 t7 s2 err  0/14 frames   60 gen   3.35s | asr: The train to the airport leaves from platform seven at a quarter past nine.
+omni-npu-c2 t8 s2 err  0/19 frames   96 gen   5.22s | asr: To make the dough, mix flour, water, salt, and a little yeast, then let it rest for an hour.
+omni-npu-c2 t9 s2 err  0/16 frames   64 gen   3.57s | asr: The living room light is off now, and the bedroom light is set to thirty percent.
+omni-npu-c2 t10 s2 err  0/18 frames   90 gen   4.88s | asr: Scientists measured the temperature of the lake every morning for three years, and published the results last week.
+== omni-npu-c2 runs 20 words 352 WER 0.6%  frames 1489 in 82.2s = 18.11 frames/s = 1.45x real time (generation only)
+omni-npu-p2 t1 s1 err  0/24 frames  106 gen   5.40s | asr: The quick brown fox jumps over the lazy dog, and then it runs back home through the quiet forest before the sun goes down.
+omni-npu-p2 t2 s1 err  1/17 frames   64 gen   3.37s | asr: Your timer for the pasta is set to ten minutes, and I turn the kitchen light on.
+omni-npu-p2 t3 s1 err  0/18 frames   76 gen   3.93s | asr: Tomorrow in Bucharest, it will be cloudy in the morning, with light rain after four in the afternoon.
+omni-npu-p2 t4 s1 err  0/17 frames   64 gen   3.33s | asr: There are 120 minutes in two hours, so you have plenty of time to finish.
+omni-npu-p2 t5 s1 err  0/16 frames   64 gen   3.37s | asr: Please remember to water the plants on the balcony and close the window before you leave.
+omni-npu-p2 t6 s1 err  0/17 frames   66 gen   3.45s | asr: I could not find that song, but I can play some jazz from your favorite playlist instead.
+omni-npu-p2 t7 s1 err  0/14 frames   62 gen   3.25s | asr: The train to the airport leaves from platform seven at a quarter past nine.
+omni-npu-p2 t8 s1 err  0/19 frames   86 gen   4.39s | asr: To make the dough, mix flour, water, salt, and a little yeast, then let it rest for an hour.
+omni-npu-p2 t9 s1 err  0/16 frames   64 gen   3.39s | asr: The living room light is off now, and the bedroom light is set to thirty percent.
+omni-npu-p2 t10 s1 err  0/18 frames   86 gen   4.39s | asr: Scientists measured the temperature of the lake every morning for three years, and published the results last week.
+omni-npu-p2 t1 s2 err  0/24 frames  104 gen   5.26s | asr: The quick brown fox jumps over the lazy dog, and then it runs back home through the quiet forest before the sun goes down.
+omni-npu-p2 t2 s2 err  0/17 frames   67 gen   3.48s | asr: Your timer for the pasta is set to ten minutes, and I turned the kitchen light on.
+omni-npu-p2 t3 s2 err  0/18 frames   78 gen   4.01s | asr: Tomorrow in Bucharest, it will be cloudy in the morning, with light rain after four in the afternoon.
+omni-npu-p2 t4 s2 err  0/17 frames   72 gen   3.79s | asr: There are 120 minutes in two hours, so you have plenty of time to finish.
+omni-npu-p2 t5 s2 err  0/16 frames   68 gen   3.52s | asr: Please remember to water the plants on the balcony and close the window before you leave.
+omni-npu-p2 t6 s2 err  0/17 frames   70 gen   3.64s | asr: I could not find that song, but I can play some jazz from your favorite playlist instead.
+omni-npu-p2 t7 s2 err  0/14 frames   58 gen   3.07s | asr: The train to the airport leaves from platform seven at a quarter past nine.
+omni-npu-p2 t8 s2 err  0/19 frames   90 gen   4.60s | asr: To make the dough, mix flour, water, salt, and a little yeast, then let it rest for an hour.
+omni-npu-p2 t9 s2 err  1/16 frames   60 gen   3.18s | asr: The living room light is off now, and the bedroom light is set to 30%.
+omni-npu-p2 t10 s2 err  0/18 frames   88 gen   4.56s | asr: Scientists measured the temperature of the lake every morning for three years, and published the results last week.
+== omni-npu-p2 runs 20 words 352 WER 0.6%  frames 1493 in 77.4s = 19.29 frames/s = 1.54x real time (generation only)
