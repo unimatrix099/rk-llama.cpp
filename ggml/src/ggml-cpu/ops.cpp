@@ -10,7 +10,9 @@
 
 #include <algorithm>
 #include <cfloat>
+#include <atomic>
 #include <cmath>
+#include <vector>
 
 // ggml_compute_forward_dup
 
@@ -9328,6 +9330,19 @@ static void ggml_compute_forward_flash_attn_ext_f16_one_chunk(
 // and applied to every row of the group. Per row, the operations and their order are
 // exactly those of ggml_compute_forward_flash_attn_ext_f16_one_chunk, so results match it bit for bit.
 #define GGML_FA_GROUP_MAX 12
+
+// GGML_FA_PROF=1: time of the three passes of the grouped decode kernel over all threads, printed at exit
+struct ggml_fa_prof {
+    bool on = getenv("GGML_FA_PROF") != nullptr;
+    std::atomic<int64_t> us[3] = {}, calls{0}, cells{0};
+    ~ggml_fa_prof() {
+        if (on && calls.load()) {
+            fprintf(stderr, "ggml-fa-prof calls %lld  cells/call %lld  thread-ms: scores %.1f  softmax %.1f  values %.1f\n",
+                    (long long) calls.load(), (long long) (cells.load()/calls.load()), us[0].load()/1e3, us[1].load()/1e3, us[2].load()/1e3);
+        }
+    }
+};
+static ggml_fa_prof g_fa_prof;
 static void ggml_compute_forward_flash_attn_ext_f16_grouped(
         const ggml_compute_params * params,
         ggml_tensor * dst,
@@ -9405,6 +9420,129 @@ static void ggml_compute_forward_flash_attn_ext_f16_grouped(
     const int ik2 = iq2s[0] / rk2;
     const int iv3 = iq3 / rv3;
     const int iv2 = iq2s[0] / rv2;
+
+#if defined(__ARM_NEON) && defined(__ARM_FP16_FORMAT_IEEE)
+    // GGML_CPU_FA_GROUPED_3PASS=1: three passes instead of the streaming softmax below: scores of every
+    // cell, one vectorized softmax per row, then the weighted sum of V. Each K and V row is widened to F32 once for
+    // the whole group and everything accumulates in F32, so results differ from the streaming loop in the last
+    // bits. Measured on LFM3 (6 global attention layers, 16 heads of 128) at decode over a 4096-cell context:
+    // 19.25 -> 19.97 t/s. The rest of the attention time is reading the K and V rows from memory.
+    static const bool three_pass = []() {
+        const char * env = getenv("GGML_CPU_FA_GROUPED_3PASS");
+        return env != nullptr && atoi(env) != 0;
+    }();
+    if (three_pass && DK % 4 == 0 && DV % 4 == 0) {
+        static thread_local std::vector<float> scores;
+        if ((int64_t) scores.size() < (int64_t) G*nek1) {
+            scores.resize((size_t) G*nek1);
+        }
+        alignas(64) float row32[1024];
+        const float * qf[GGML_FA_GROUP_MAX];
+        for (int g = 0; g < G; ++g) {
+            qf[g] = (const float *) ((char *) q->data + (iq1s[g]*nbq1 + iq2s[g]*nbq2 + iq3*nbq3));
+        }
+
+        // 1. scores
+        const int64_t t_prof0 = g_fa_prof.on ? ggml_time_us() : 0;
+        for (int64_t ic = 0; ic < nek1; ++ic) {
+            bool any = false;
+            float mvs[GGML_FA_GROUP_MAX];
+            for (int g = 0; g < G; ++g) {
+                mvs[g] = mp[g] ? slope[g]*GGML_CPU_FP16_TO_FP32(mp[g][ic]) : 0.0f;
+                any |= mvs[g] != -INFINITY;
+            }
+            if (!any) {
+                for (int g = 0; g < G; ++g) {
+                    scores[(size_t) g*nek1 + ic] = -INFINITY;
+                }
+                continue;
+            }
+            const float16_t * kr = (const float16_t *) ((const char *) k->data + (ic*nbk1 + ik2*nbk2 + ik3*nbk3));
+            for (int64_t d = 0; d < DK; d += 4) {
+                vst1q_f32(row32 + d, vcvt_f32_f16(vld1_f16(kr + d)));
+            }
+            for (int g = 0; g < G; ++g) {
+                if (mvs[g] == -INFINITY) {
+                    scores[(size_t) g*nek1 + ic] = -INFINITY;
+                    continue;
+                }
+                float32x4_t a0 = vdupq_n_f32(0.0f), a1 = a0, a2 = a0, a3 = a0;
+                int64_t d = 0;
+                for (; d + 16 <= DK; d += 16) {
+                    a0 = vfmaq_f32(a0, vld1q_f32(row32 + d),      vld1q_f32(qf[g] + d));
+                    a1 = vfmaq_f32(a1, vld1q_f32(row32 + d + 4),  vld1q_f32(qf[g] + d + 4));
+                    a2 = vfmaq_f32(a2, vld1q_f32(row32 + d + 8),  vld1q_f32(qf[g] + d + 8));
+                    a3 = vfmaq_f32(a3, vld1q_f32(row32 + d + 12), vld1q_f32(qf[g] + d + 12));
+                }
+                for (; d < DK; d += 4) {
+                    a0 = vfmaq_f32(a0, vld1q_f32(row32 + d), vld1q_f32(qf[g] + d));
+                }
+                float sc = vaddvq_f32(vaddq_f32(vaddq_f32(a0, a1), vaddq_f32(a2, a3)))*scale;
+                if (logit_softcap != 0.0f) {
+                    sc = logit_softcap*tanhf(sc);
+                }
+                sc += mvs[g];
+                scores[(size_t) g*nek1 + ic] = sc;
+                if (sc > M[g]) {
+                    M[g] = sc;
+                }
+            }
+        }
+
+        // 2. softmax weights in place (a row with every cell masked keeps S = 0 and gives zeros, as below)
+        const int64_t t_prof1 = g_fa_prof.on ? ggml_time_us() : 0;
+        for (int g = 0; g < G; ++g) {
+            float * w = scores.data() + (size_t) g*nek1;
+            if (M[g] == -INFINITY) {
+                memset(w, 0, (size_t) nek1*sizeof(float));
+                S[g] = 0.0f;
+            } else {
+                S[g] = (float) ggml_vec_soft_max_f32((int) nek1, w, w, M[g]);
+            }
+        }
+
+        // 3. weighted sum of V
+        const int64_t t_prof2 = g_fa_prof.on ? ggml_time_us() : 0;
+        alignas(64) float acc[GGML_FA_GROUP_MAX][1024];
+        for (int g = 0; g < G; ++g) {
+            memset(acc[g], 0, DV*sizeof(float));
+        }
+        for (int64_t ic = 0; ic < nek1; ++ic) {
+            bool any = false;
+            for (int g = 0; g < G; ++g) {
+                any |= scores[(size_t) g*nek1 + ic] != 0.0f;
+            }
+            if (!any) {
+                continue;
+            }
+            const float16_t * vr = (const float16_t *) ((const char *) v->data + (ic*nbv1 + iv2*nbv2 + iv3*nbv3));
+            for (int64_t d = 0; d < DV; d += 4) {
+                vst1q_f32(row32 + d, vcvt_f32_f16(vld1_f16(vr + d)));
+            }
+            for (int g = 0; g < G; ++g) {
+                const float wv = scores[(size_t) g*nek1 + ic];
+                if (wv == 0.0f) {
+                    continue;
+                }
+                const float32x4_t wq = vdupq_n_f32(wv);
+                for (int64_t d = 0; d < DV; d += 4) {
+                    vst1q_f32(acc[g] + d, vfmaq_f32(vld1q_f32(acc[g] + d), vld1q_f32(row32 + d), wq));
+                }
+            }
+        }
+        for (int g = 0; g < G; ++g) {
+            const float S_inv = S[g] == 0.0f ? 0.0f : 1.0f/S[g];
+            ggml_vec_scale_f32(DV, acc[g], S_inv);
+            memcpy((char *) dst->data + (iq3*ne2*ne1 + iq2s[g] + iq1s[g]*ne1)*nb1, acc[g], nb1);
+        }
+        if (g_fa_prof.on) {
+            const int64_t t_prof3 = ggml_time_us();
+            g_fa_prof.us[0] += t_prof1 - t_prof0; g_fa_prof.us[1] += t_prof2 - t_prof1; g_fa_prof.us[2] += t_prof3 - t_prof2;
+            g_fa_prof.calls++; g_fa_prof.cells += nek1;
+        }
+        return;
+    }
+#endif
 
     for (int64_t ic = 0; ic < nek1; ++ic) {
         const char * k_data = (const char *) k->data + (ic*nbk1 + ik2*nbk2 + ik3*nbk3);
