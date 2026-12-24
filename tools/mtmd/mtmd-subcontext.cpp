@@ -20,6 +20,26 @@
 #include <stdexcept>
 #include <vector>
 
+// MTMD_ENC_PROF=1: wall time of the stages of mtmd_subcontext::encode() per generation process, printed at exit
+struct mtmd_enc_prof {
+    bool on = std::getenv("MTMD_ENC_PROF") != nullptr;
+    struct row { long n = 0, nodes = 0; double build = 0, inputs = 0, compute = 0; };
+    std::map<int, row> rows;
+    void add(int proc, int nodes, int64_t t0, int64_t t1, int64_t t2, int64_t t3) {
+        if (!on) return;
+        row & r = rows[proc];
+        r.n++; r.nodes += nodes; r.build += (t1 - t0) / 1e3; r.inputs += (t2 - t1) / 1e3; r.compute += (t3 - t2) / 1e3;
+    }
+    ~mtmd_enc_prof() {
+        for (const auto & it : rows) {
+            const row & r = it.second;
+            fprintf(stderr, "mtmd-enc-prof process %d  calls %5ld  nodes/call %4ld  avg ms: build+alloc %6.3f  inputs %6.3f  compute %6.3f\n",
+                    it.first, r.n, r.nodes / r.n, r.build / r.n, r.inputs / r.n, r.compute / r.n);
+        }
+    }
+};
+static mtmd_enc_prof g_mtmd_enc_prof;
+
 // ggml_backend_cpu_set_n_threads(backend_cpu, n_threads);
 static void mtmd_backend_cpu_set_n_threads(ggml_backend_t backend_cpu, int n_threads) {
     ggml_backend_dev_t dev = ggml_backend_get_device(backend_cpu);
@@ -642,6 +662,7 @@ bool mtmd_subcontext::encode(mtmd_subctx_encode_params * params) {
     }
 
     // build the inference graph
+    const int64_t t_prof0 = ggml_time_us();
     ggml_backend_sched_reset(backends.sched.get());
     ggml_cgraph * gf = mtmd_get_graph_builder(this, imgs, params)->build();
 
@@ -655,6 +676,7 @@ bool mtmd_subcontext::encode(mtmd_subctx_encode_params * params) {
     }
 
     // set inputs
+    const int64_t t_prof1 = ggml_time_us();
     const auto & hparams = model.hparams;
 
     const int image_size_width  = imgs.entries[0].nx();
@@ -2613,11 +2635,13 @@ bool mtmd_subcontext::encode(mtmd_subctx_encode_params * params) {
 
     mtmd_backend_cpu_set_n_threads(backends.backend_cpu, params->n_threads);
 
+    const int64_t t_prof2 = ggml_time_us();
     auto status = ggml_backend_sched_graph_compute(backends.sched.get(), gf);
     if (status != GGML_STATUS_SUCCESS) {
         LOG_ERR("%s: ggml_backend_sched_graph_compute failed with error %d\n", __func__, status);
         return false;
     }
+    g_mtmd_enc_prof.add((int) params->gen_process, ggml_graph_n_nodes(gf), t_prof0, t_prof1, t_prof2, ggml_time_us());
 
     if (model.proj_type == PROJECTOR_TYPE_KOKORO) {
         const auto * io = params->kokoro;

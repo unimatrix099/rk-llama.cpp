@@ -1,3 +1,5 @@
+#include <chrono>
+#include <cstdlib>
 #include "mtmd.h"
 #include "mtmd-helper.h"
 #include "mtmd-helper-common.h"
@@ -1900,6 +1902,46 @@ private:
     bool sent    = false;
 };
 
+// LFM3A_PROF=1: wall time per stage of the speech loop, printed at exit
+struct lfm3a_prof {
+    bool on = std::getenv("LFM3A_PROF") != nullptr;
+    double t[4] = {0, 0, 0, 0};
+    long   n[4] = {0, 0, 0, 0};
+    // the same per 500 positions of the sequence: the cost of a growing context
+    static constexpr int n_bucket = 32;
+    double tb[n_bucket][4] = {};
+    long   nb[n_bucket][4] = {};
+    int    pos = 0;
+    ~lfm3a_prof() {
+        if (!on) return;
+        static const char * names[4] = {"depthformer", "codec", "backbone-audio", "backbone-text"};
+        for (int i = 0; i < 4; i++) {
+            if (n[i]) fprintf(stderr, "lfm3a-prof %-15s calls %5ld  total %8.1f ms  avg %7.2f ms\n", names[i], n[i], t[i] * 1e3, t[i] * 1e3 / n[i]);
+        }
+        for (int b = 0; b < n_bucket; b++) {
+            if (nb[b][2] + nb[b][3] == 0) continue;
+            fprintf(stderr, "lfm3a-prof pos %5d+  avg ms:", b * 500);
+            for (int i = 0; i < 4; i++) fprintf(stderr, "  %s %6.2f (%ld)", names[i], nb[b][i] ? tb[b][i] * 1e3 / nb[b][i] : 0.0, nb[b][i]);
+            fprintf(stderr, "\n");
+        }
+    }
+};
+static lfm3a_prof g_lfm3a_prof;
+struct lfm3a_prof_scope {
+    int i; std::chrono::steady_clock::time_point t0;
+    lfm3a_prof_scope(int i) : i(i), t0(std::chrono::steady_clock::now()) {}
+    ~lfm3a_prof_scope() {
+        if (g_lfm3a_prof.on) {
+            const double dt = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+            g_lfm3a_prof.t[i] += dt;
+            g_lfm3a_prof.n[i]++;
+            const int b = std::min(g_lfm3a_prof.pos / 500, lfm3a_prof::n_bucket - 1);
+            g_lfm3a_prof.tb[b][i] += dt;
+            g_lfm3a_prof.nb[b][i]++;
+        }
+    }
+};
+
 // LFM3-Audio TTS, see generate() in the reference: each step samples a frame of codes by MaskGIT
 // and feeds its embedding back, the end-of-audio code stops
 class lfm3a_gen_audio_pipeline : public mtmd_gen_audio_pipeline {
@@ -2017,6 +2059,7 @@ public:
 
     // one generate() step: a text token from the caller or an audio frame from the hidden state
     int32_t step_gen(llama_token sampled, const float * h_state_in, const float ** h_state_out, bool * out_stop) override {
+        g_lfm3a_prof.pos = pos;
         const bool interleaving = mode == MODE_MIXED;
         if (next_is_text()) {
             // <|im_end|> ends the response in any text slot, <|text_end|> outside an interleaved block too
@@ -2039,6 +2082,7 @@ public:
                 text_done = true;
                 speaking  = true;
             }
+            lfm3a_prof_scope ps(3);
             if (!decode(sampled)) {
                 return 1;
             }
@@ -2046,8 +2090,11 @@ public:
             std::vector<int32_t> codes;
             const float * fb = nullptr;
             bool is_eos = false;
-            if (!sample_frame(h_state_in, codes, &fb, &is_eos)) {
-                return 1;
+            {
+                lfm3a_prof_scope ps(0);
+                if (!sample_frame(h_state_in, codes, &fb, &is_eos)) {
+                    return 1;
+                }
             }
             if (is_eos) {
                 if (!continuing) {
@@ -2063,14 +2110,23 @@ public:
                 mode = MODE_TEXT;
             } else {
                 hist.insert(hist.end(), codes.begin(), codes.end());
+                lfm3a_prof_scope ps(1);
                 if (!decode_wav(codes.data(), codes.size())) {
                     return 1;
                 }
             }
+            lfm3a_prof_scope ps(2);
             decode_embd_batch batch_embd(const_cast<float *>(fb), 1, 1, n_embd);
             batch_embd.set_position_normal(pos, seq_id);
             batch_embd.logits[0] = 1;
-            if (llama_process(lctx, LLAMA_PROCESS_TYPE_DECODE, batch_embd.render(lctx, 0, 1)) != 0) {
+            // the next slot is another audio frame: only the hidden state of this decode is read, so the LM head
+            // is skipped. the next slot is text when the response went back to text or this frame ends an audio block
+            static const bool skip_head = std::getenv("LFM3A_SKIP_HEAD") == nullptr || std::atoi(std::getenv("LFM3A_SKIP_HEAD")) != 0;
+            const bool next_text = mode == MODE_TEXT || (interleaving && !text_done && slots_left == 1);
+            llama_set_embeddings_only(lctx, skip_head && !next_text);
+            const int32_t ret = llama_process(lctx, LLAMA_PROCESS_TYPE_DECODE, batch_embd.render(lctx, 0, 1));
+            llama_set_embeddings_only(lctx, false);
+            if (ret != 0) {
                 LOG_ERR("mtmd_helper_gen_audio: decode failed\n");
                 return 1;
             }

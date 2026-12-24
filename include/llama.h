@@ -1182,6 +1182,10 @@ extern "C" {
     // NextN / speculative decoding API
     //
 
+    // With embeddings enabled and no pooling: skip the LM head while set, for decodes whose hidden state is the only
+    // output read (the audio frames of a speech model). The logits of the previous decode stay in place.
+    LLAMA_API void llama_set_embeddings_only(struct llama_context * ctx, bool value);
+
     // Set whether the context outputs nextn embeddings or not
     // If masked == true,  output the embeddings only for the tokens with batch.logits != 0
     // If masked == false, output the embeddings for all tokens in the batch regardless of batch.logits

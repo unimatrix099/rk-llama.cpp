@@ -4660,6 +4660,12 @@ void llm_graph_context::build_logits() const {
         res->t_logits = nullptr;
     }
 
+    // the caller reads only the hidden state of this decode (the frames of a speech model): no LM head.
+    // the graph is smaller than the reserved one, and the logits of the previous decode stay in place
+    if (cparams.embeddings && cparams.embeddings_only && pooling_type == LLAMA_POOLING_TYPE_NONE) {
+        res->t_logits = nullptr;
+    }
+
     // the models declare t_logits without expanding it, so the LM head is computed only when it is expanded here
     if (res->t_logits != nullptr) {
         ggml_build_forward_expand(gf, res->t_logits);
