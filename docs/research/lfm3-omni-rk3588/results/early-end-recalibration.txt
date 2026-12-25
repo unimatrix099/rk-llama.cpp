@@ -20,3 +20,13 @@ txtlog pos 263 slots 4 sampled 124900 p_sampled 8.215e-01 p_text_end 1.542e-01 p
 calibration: 16960 recorded positions from /home/pi/omni-tests/calib-inputs.bin
 calibration: 64 chunks x 512 tokens, 96 inputs, 3.17 GB of Hessians
 142 files written to /home/pi/omni-tests/w4-gptq2 in 2703 s
+
+== audio side swapped (omni-npu-mmcpu: 4-bit NPU backbone, audio encoder/projector/depthformer on the CPU; mmonly: Q4_0 CPU backbone, audio side on the NPU)
+q8cpu (teacher)          replies  24 text slots   998 | first choice differs    0 (0.00%) | -log p 0.1887 | <|im_end|> at the end of text: mean 0.0028 max 0.041, above <|text_end|> in 0
+cpu                      replies  24 text slots   998 | first choice differs   78 (7.82%) | -log p 0.2897 | <|im_end|> at the end of text: mean 0.0002 max 0.002, above <|text_end|> in 0
+mmonly                   replies  24 text slots   998 | first choice differs   81 (8.12%) | -log p 0.2874 | <|im_end|> at the end of text: mean 0.0002 max 0.002, above <|text_end|> in 0
+omni-npu                 replies  24 text slots   998 | first choice differs  153 (15.33%) | -log p 0.4421 | <|im_end|> at the end of text: mean 0.0066 max 0.102, above <|text_end|> in 1
+omni-npu-mmcpu           replies  24 text slots   998 | first choice differs  159 (15.93%) | -log p 0.4348 | <|im_end|> at the end of text: mean 0.0064 max 0.097, above <|text_end|> in 1
+w8a8-q8                  replies  24 text slots   998 | first choice differs   33 (3.31%) | -log p 0.2167 | <|im_end|> at the end of text: mean 0.0085 max 0.140, above <|text_end|> in 0
+failing reply (--seed 3, question 4), omni-npu-mmcpu: txtlog pos 263 slots 4 sampled 124900 p_sampled 6.775e-01 p_text_end 3.126e-01 p_im_end 6.775e-01 top 124900 IM_END
+failing reply (--seed 3, question 4), mmonly: txtlog pos 263 slots 4 sampled 124900 p_sampled 8.244e-03 p_text_end 9.880e-01 p_im_end 8.244e-03 top 125014 IM_END

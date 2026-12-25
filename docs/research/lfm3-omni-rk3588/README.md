@@ -335,6 +335,21 @@ What the table does and does not say:
   the model, and any numerical difference can tip a single reply. The guard above is the fix that holds
   whatever the backbone; nothing tested removes the cause.
 
+### The audio encoder on the NPU is not the cause
+
+Every NPU configuration above also runs the audio encoder, projector and depthformer on the NPU at 8 bits, which
+the CPU rows do not. The same 24 replies and the failing reply with the two sides swapped:
+
+| Backbone | Audio side | `<\|im_end\|>` at the end of the text, mean / highest | Failing reply |
+|---|---|---|---|
+| Q4_0 on the CPU | CPU | 0.0002 / 0.002 | 0.007 |
+| Q4_0 on the CPU | NPU | 0.0002 / 0.002 | 0.008 |
+| NPU, 4-bit GPTQ | NPU | 0.007 / 0.10 | 0.56 |
+| NPU, 4-bit GPTQ | CPU | 0.006 / 0.10 | 0.68 |
+
+The lean toward `<|im_end|>` follows the backbone on the NPU, not the audio side. What the NPU backbones (4-bit
+and 8-bit weights, 8-bit and 12-bit activations) share and the CPU ones do not is still not identified.
+
 ## Limits and what is not done
 
 - **Voice quality is not measured here.** Word errors measure intelligibility. The audio of both rounds is in
