@@ -6,6 +6,12 @@ first audio 0.5–0.9 s after the user stops speaking. The CPU alone reaches 0.7
 1.45× (CPU: 0.89×). Before the second round the NPU figures were 1.11–1.23× and 1.29×
 (see [Second speed round](#second-speed-round-eleven-experiments)).
 
+**Update (2026-12-25).** Some replies stopped speaking before their text was finished. The cause was found, the
+4-bit codes were changed so that it no longer showed in 72 seeded replies, and a guard finishes the speech if it
+still happens (see [Replies that stopped speaking early](#replies-that-stopped-speaking-early)). What state
+everything is in, on the branch and on the board, and what is still open is in
+[Status and handover](#status-and-handover).
+
 | | CPU (Q4_0, 4 × A76) | NPU (`omni-npu.env`) |
 |---|---|---|
 | Speech synthesis (`llama-tts`), generation only | 0.89× real time | **1.45×** |
@@ -291,11 +297,15 @@ and 2, six questions), the probability of `<|im_end|>` in that slot was on avera
 (highest 1.5%), 1.7% with the GPTQ codes (highest 12.6%) and 1.6% with plain 4-bit rounding (highest 16.3%). So the
 model itself leaves the choice slightly open, and the NPU backbones leaned further toward `<|im_end|>` in these
 replies. A larger comparison (next section) shows that neither the 4-bit weights nor the calibration data can be
-singled out for it. Three early endings in about 100 replies fit these numbers.
+singled out for it. Three early endings in about 100 replies fit these numbers. The layer search further down
+then found what these backbones share: their weights were made from the Q8_0 file
+(see [the section](#the-lean-comes-with-the-weights-of-the-q8_0-file-mostly-through-the-feed-forward-weights-of-layers-611)).
 
 **What is done.** `LFM3A_FINISH_SPEECH=1` takes an `<|im_end|>` inside a speech block, before `<|text_end|>`, as
 `<|text_end|>`: the text ends and the speech of the written text is finished. It is off by default (the reference
-behaviour) and set in `omni-npu.env`, `omni-npu-p2.env` and `omni-npu-c1.env`.
+behaviour) and set in `omni-npu.env`, `omni-npu-p2.env` and `omni-npu-c1.env`. Since 2026-12-25 these
+configurations also use mixed GPTQ codes that make the wrong token rare in the first place (last section of this
+chapter); the checks in the next paragraph were made before that, with the first codes.
 
 **Checked with the guard on.** The failing reply (`--seed 3`, question 4) now has 21.5 s of audio, its transcript
 equals the 50-word text and it ends with an end-of-audio frame. Seeds 3, 5 and 6 (36 replies): every reply ends
@@ -452,13 +462,101 @@ replies are the evidence that it holds more widely, and they are still few.
   - NPU attention at decode for head size 128, or an 8-bit key/value cache, for long conversations
     (2.5 ms per step per 1000 tokens of context);
   - cap or trim the session context in the server.
-- **The GPTQ codes were calibrated on text only** (wikitext-2). Speech frames were not in the calibration data; the
-  speech results above are with these codes.
+- **The GPTQ codes are calibrated on text only** (wikitext-2). Codes calibrated on text plus recorded spoken
+  conversations were made and gave no gain (text KLD 0.227 against 0.212, the early ending not less likely), so
+  they are not used.
 - **Images are slow in this configuration**: 52–88 tokens/s of prompt (CPU 36–40). The vision encoder's attention
   shape is not taken by the NPU. LFM3-VL on its own configuration is faster (`../lfm3-rk3588/npu.md`).
 - The two defects seen earlier on the CPU (a spoken question with an image cut off after 8 tokens; an answer about
   an image that was not sent) were not re-examined.
 - The model files' license is LFM 1.0; nothing was checked about it here.
+
+## Status and handover
+
+State on 2026-12-25.
+
+**Code.** Branch `feat/lfm3-omni-npu`, pushed. The commits of the early-ending work, oldest first:
+
+| Commit | What |
+|---|---|
+| `a55433833` | The guard `LFM3A_FINISH_SPEECH=1`; the end-code and end-of-text log `LFM3A_EOS_LOG=1`; reply record and replay `LFM3A_TRACE_OUT` / `LFM3A_TRACE_IN` (`tools/mtmd/mtmd-helper-gen.cpp`) |
+| `4eba824f8` | `LLAMA_DUMP_DECODE_INPUTS=<file>` (`src/llama-context.cpp`) and `gptq-w4 --calib-inputs` (`docs/backend/rknpu2-w4a4-sim/gptq-w4.cpp`); codes calibrated on spoken conversations: no gain |
+| `0aacbb6cc` | The audio encoder on the NPU is not the cause |
+| `4d1ca5cb0` | Layer search: the lean comes with the Q8_0 file's weights, mostly through the feed-forward weights of layers 6–11 |
+| `76d6788fa` | The six-layer mix of codes loses one spoken tool decision |
+| `75439e5af` | The four-layer mix (layers 8–11) validated and made the codes of the `omni-npu` configurations |
+
+**The order in which it was found**, since some early conclusions were later corrected:
+
+1. First guess: the audio model sampled a stray end-of-audio code. Wrong: the log shows no end frame; the turn
+   ends because the backbone writes `<|im_end|>` where `<|text_end|>` belongs.
+2. Second guess: the GPTQ codes cause it, to be cured by calibrating on speech. Wrong: codes calibrated on spoken
+   conversations were no better, and plain rounding and 12-bit activations showed the same lean.
+3. Third guess: something on the NPU side (the audio encoder at 8 bits). Wrong: swapping the audio side between
+   CPU and NPU changed nothing.
+4. Found: all leaning configurations take their weights from the Q8_0 file; all clean ones take them from the
+   Q4_0 file, on the CPU or the NPU, at 4 or 8 bits. The Q8_0 teacher on the CPU has the lean itself (up to 0.04).
+5. Cure tried in steps: all codes from the Q4_0 file (clean, but text KLD 0.345); six layers (one tool decision
+   lost); four layers (everything passes). The guard stays as a backstop.
+
+**On the board** (`~/omni-tests`, checkout `~/rk-llama.cpp-omni` built from this branch):
+
+| Path | What | Keep |
+|---|---|---|
+| `w4-gptq/` (702 MB) | GPTQ codes made from the Q8_0 file (the first codes) | yes, `w4-gptq-mix` links into it |
+| `w4-gptq-q4/` (702 MB) | GPTQ codes made from the Q4_0 file | yes, `w4-gptq-mix` links into it |
+| `w4-gptq-mix/` | 142 links, the codes in use (12 into `w4-gptq-q4`, 130 into `w4-gptq`) | yes |
+| `omni-npu.env`, `omni-npu-p2.env`, `omni-npu-c1.env` | The configurations; they point at `w4-gptq-mix` and set the guard | yes |
+| `hunt/trace-s3-q4.txt` | The failing reply (recorded with the first codes, `--seed 3`, question 4) | yes, `locate.sh` and `mixscan.sh` replay it |
+| `hunt/tq-trace-s{1..4}-q{1..6}.txt` | The 24 teacher replies recorded on `q8cpu` | yes, `replay-teacher.sh` replays them |
+| `hunt/*.eos`, `hunt/*.txt` | Logs of every replay and seeded run | may be deleted |
+| `calib-inputs.bin` (103 MB), `calq/` | Recorded decoder inputs and the 48 spoken calibration questions | may be deleted (no gain from them) |
+| `loc-results.txt`, `mixscan-results.txt`, `validate-*.log`, `agent-*.log`, `rteval-*.log` | Raw outputs; the lines that matter are in `results/` here | may be deleted |
+
+The disk of the board is 99% full (about 950 MB free). The codes made from spoken conversations (`w4-gptq2/`), the
+calibration tool built for them (`~/w4sim/gptq-w4-inputs`) and the scan folders were deleted; `~/w4sim/gptq-w4` is
+the original tool, without `--calib-inputs`. The production checkout `~/rk-llama.cpp-rebase` and
+`~/rk-llama.cpp-lfm3` were not touched.
+
+**Configurations named in the early-ending tables** (`scripts/NAME.env`; `serve.sh NAME` starts one):
+
+| Name | Backbone | Audio and vision side |
+|---|---|---|
+| `omni-npu` | NPU, 4-bit GPTQ codes, 8-bit activations | NPU, 8-bit |
+| `q8cpu` | Q8_0 file on the CPU (the teacher) | CPU |
+| `cpu` | Q4_0 file on the CPU | CPU |
+| `mmonly` | Q4_0 file on the CPU | NPU, 8-bit |
+| `w8a8` / `w8a8-q8` | NPU, 8-bit weights from the Q4_0 / Q8_0 file | NPU, 8-bit |
+| `w4a8` / `w4a8-q8` | NPU, 4-bit weights rounded from the Q4_0 / Q8_0 file, no codes | NPU, 8-bit |
+| `w4a12-gptq` | NPU, the first codes with 12-bit activations | NPU, 8-bit |
+
+The other names in the result files were made by the scripts from `omni-npu.env` and are gone: `omni-npu-g2`
+(codes calibrated on speech), `omni-npu-mmcpu` (audio side on the CPU), `omni-npu-gq4` (codes from the Q4_0
+file), `omni-npu-gmix` (six-layer mix), `omni-npu-g811` (four-layer mix, now `omni-npu`), `omni-npu-gud` (up and
+down weights of layers 6–11), `omni-npu-f611` / `-fall` (8-bit feed-forward weights in layers 6–11 / all layers).
+A trailing `0` means the guard is off.
+
+**Rules the board runs were made under:** one NPU process at a time; `ulimit -n 65536`; `taskset -c 4-7` with four
+threads; a server is stopped with `kill $(cat ~/omni-tests/server.pid)`.
+
+**A name that changed meaning.** In `results/early-end-*.txt`, `omni-npu` up to the `validate.sh` part of
+`early-end-layers.txt` is the configuration with the first codes. From `75439e5af` on, `omni-npu` uses the mixed
+codes. The speed and accuracy tables of the first chapters were measured with the first codes; the same tests with
+the mixed codes are `results/realtime-omni-npu-mixed-codes.txt` and `results/agent-omni-npu-mixed-codes.txt`.
+`ttseval.sh` (speech synthesis, word errors over 20 runs) and the LFM3 and Gemma guard suites were not rerun with
+the mixed codes.
+
+**Open, none of it started:**
+
+- A larger sample. 72 seeded replies and 24 teacher replies is little for an event seen 3 times in about 100
+  replies. An overnight run of `validate.sh`-style seeded runs (seeds 7 and up) would say more.
+- Why the Q4_0 file's rounding removes the lean. The original weights (safetensors, in Python) were not checked;
+  if they lean like the Q8_0 file, this is a property of the model and worth reporting to its authors.
+- The mid-sentence case. The guard only acts on `<|im_end|>`; a reply whose text is cut short in the middle of a
+  sentence would be spoken as written. Not seen. A guard with a margin (prefer `<|text_end|>` unless `<|im_end|>`
+  wins clearly) was not built.
+- The guard and the mixed codes were not run on the CPU configurations.
+- Listening. Nobody has judged the voice by ear, for either set of codes.
 
 ## Reproduce
 
