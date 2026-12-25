@@ -14,11 +14,11 @@ first audio 0.5–0.9 s after the user stops speaking. The CPU alone reaches 0.7
 | Realtime spoken reply, the same six as one conversation (NPU: three runs) | 0.78–0.91× | **1.18–1.33×** |
 | Longest wait a player would have for audio (single / conversation) | 6.1 s / 5.0 s | 0.01 s / 0.08 s |
 | First audio after the end of speech | 0.66–0.79 s | 0.49–0.91 s |
-| Realtime replies whose audio stopped before the text was finished | 0 of 12 | 2 of 48 before the guard, 0 of 48 with it (see [Replies that stopped speaking early](#replies-that-stopped-speaking-early)) |
+| Realtime replies whose audio stopped before the text was finished | 0 of 12 | 2 of 48 with the first codes; 0 of 72 with the mixed codes and the guard off; the guard finishes any that remain (see [Replies that stopped speaking early](#replies-that-stopped-speaking-early)) |
 | Spoken command → tool call, realtime | 3.0–5.0 s | 1.2–2.7 s |
 | Tool calls, 7 commands (spoken / typed) | 7/7, 7/7 | 7/7, 7/7 |
 | Speech recognition, 13 recordings, 118 words | 1 word differs ("30%" for "thirty percent") | the same |
-| Text KLD against the Q8_0 file on the CPU | 0.170 | 0.212 |
+| Text KLD against the Q8_0 file on the CPU | 0.170 | 0.222 (0.212 with the first codes) |
 | Peak memory (speech only / with images) | 2.8 / 3.4 GB | 3.0 / 4.8 GB |
 
 "Real time" means the audio is produced as fast as it plays: one speech frame is 80 ms, so real time needs
@@ -52,8 +52,14 @@ kill $(cat server.pid)
 | `-mmdev RKNPU` (server argument) | Puts the projector file on the NPU |
 
 Files needed on the board: `LFM3-Omni-2B-Q4_0.gguf`, `mmproj-LFM3-Omni-2B-Q8_0.gguf` and the 142 code files in
-`~/omni-tests/w4-gptq` (702 MB). The codes are tied to the Q4_0 file by a hash of each tensor. They are not in the
-repository; `gptq-w4` makes them in 30 minutes on the board from `LFM3-Omni-2B-Q8_0.gguf` (command in *Reproduce*).
+`~/omni-tests/w4-gptq-mix`. That folder holds links: the codes made from `LFM3-Omni-2B-Q8_0.gguf`
+(`~/omni-tests/w4-gptq`, 702 MB) for all weights but the feed-forward weights of layers 8–11, which take the codes
+made from the Q4_0 file (`~/omni-tests/w4-gptq-q4`, 702 MB; see
+[why](#the-lean-comes-with-the-weights-of-the-q8_0-file-mostly-through-the-feed-forward-weights-of-layers-611)).
+The codes are tied to the Q4_0 file by a hash of each tensor. They are not in the repository; `gptq-w4` makes each
+set in 30 minutes on the board and `codes-mix.sh` makes the folder (commands in *Reproduce*). The speed and accuracy
+tables below were measured with the codes from the Q8_0 file alone; the checks of the mixed codes are in that
+section.
 
 ## How the model spends a frame
 
@@ -385,53 +391,57 @@ configuration whose weights come from the Q4_0 file does not, on the CPU or the 
 | Q8_0 on the CPU (the teacher) | Q8_0 | 0.0028 / 0.041 | 0% | 0 |
 | NPU, 8-bit weights | Q8_0 | 0.0085 / 0.140 | 3.3% | – |
 | NPU, 4-bit, rounded | Q8_0 | 0.0132 / 0.172 | 16.8% | – |
-| NPU, 4-bit GPTQ codes (`omni-npu`) | Q8_0 | 0.0066 / 0.102 | 15.3% | 0.212 |
+| NPU, 4-bit GPTQ codes from the Q8_0 file (the first codes) | Q8_0 | 0.0066 / 0.102 | 15.3% | 0.212 |
 | Q4_0 on the CPU | Q4_0 | 0.0002 / 0.002 | 7.8% | – |
 | NPU, 8-bit weights | Q4_0 | 0.0001 / 0.001 | 9.3% | – |
 | NPU, 4-bit, rounded | Q4_0 | 0.0001 / 0.000 | 19.2% | 0.607 |
 | NPU, 4-bit GPTQ codes made from the Q4_0 file | Q4_0 | 0.0000 / 0.000 | 17.7% | 0.345 |
-| NPU, mixed codes: Q4_0 file for the feed-forward weights of layers 6–11, Q8_0 file for the rest (`omni-npu-gmix`) | both | 0.0004 / 0.007 | 14.4% | 0.229 |
+| NPU, mixed codes: Q4_0 file for the feed-forward weights of layers 6–11, Q8_0 file for the rest | both | 0.0004 / 0.007 | 14.4% | 0.229 |
 | NPU, `omni-npu` with 8-bit feed-forward weights from the Q4_0 file in layers 6–11 | both | 0.0004 / 0.006 | 13.4% | 0.213 |
 
 So the soft decision is in the model as the Q8_0 file holds it, the 4-bit codes that approximate those weights
 keep it and sometimes enlarge it, and the rounding that made the Q4_0 file happens to remove it. Why the Q4_0
 rounding removes it is not known; the original weights were not checked.
 
-**Options.** GPTQ codes made from the Q4_0 file remove the lean (failing reply 0.0001) but follow the teacher less
-well (text KLD 0.345 against 0.212). 8-bit feed-forward weights in layers 6–11 keep the fidelity but cost speed:
-1.12–1.21× real time in the conversation with a lag of up to 390 ms, against 1.21–1.29× and 3 ms. The mixed codes
-cost no speed and no memory: failing reply 0.036, highest of the 24 replies 0.007 against 0.102, text KLD 0.229
-against 0.212. With the mixed codes and the guard off, the six questions at `--seed 3` (the seed of the failing
-reply) all end with `<|text_end|>` and an end-of-audio frame; `rteval.sh omni-npu-gmix`: 12 replies, none cut off,
-1 of 482 words differ, 1.25–1.38× single, 1.20–1.33× in the conversation. `omni-npu` still uses the codes from the
-Q8_0 file with the guard; the mixed codes are a configuration next to it (`omni-npu-gmix.env`).
+**Options tried.**
 
-**The mixed codes are not the default, because the agent test lost one tool decision.** Two further checks
-(`gmix-check.sh`):
+| Codes or weights | Failing reply | 24 replies, mean / highest | Text KLD | Spoken tool calls | Speed |
+|---|---|---|---|---|---|
+| Codes from the Q8_0 file (the first codes) | 0.56 | 0.0066 / 0.102 | 0.212 | 7/7 | 1.21–1.29× in the conversation |
+| Codes from the Q4_0 file | 0.0001 | 0.0000 / 0.000 | 0.345 | not run | the same |
+| 8-bit feed-forward weights in layers 6–11 | 0.058 | 0.0004 / 0.006 | 0.213 | not run | 1.12–1.21×, lag up to 390 ms |
+| Mixed codes, feed-forward weights of layers 6–11 from the Q4_0 file | 0.036 | 0.0004 / 0.007 | 0.229 | 6/7 | the same |
+| Mixed codes, up and down weights of layers 6–11 | 0.066 | 0.0013 / 0.021 | 0.222 | 7/7 | the same |
+| **Mixed codes, feed-forward weights of layers 8–11 (now used)** | 0.031 | 0.0004 / 0.006 | 0.222 | 7/7 | 1.20–1.34× |
 
+The six-layer mix lost one tool decision: the spoken question "How many minutes are there in two hours?" called
+`set_timer(120)` instead of being answered. Twelve narrower mixes were then screened on the failing reply and the
+spoken commands (`mixscan.sh`, lines in `results/early-end-layers.txt`); two kept 7 of 7 and a low `<|im_end|>`,
+and the four-layer one was validated in full (`validate.sh`):
+
+- 24 teacher replies: highest `<|im_end|>` at the end of the text 0.006 against 0.102; first choice differs 15.5%
+  against 15.3%; text KLD 0.222 against 0.212.
 - Seeded realtime runs with the guard off, seeds 1–6, 72 replies: all 72 end with `<|text_end|>` and an
-  end-of-audio frame, no `<|im_end|>` inside a speech block, highest chance of `<|im_end|>` at any text slot 0.021.
-  The codes from the Q8_0 file had 2 early endings in 48 replies.
-- `agent.sh omni-npu-gmix`: typed commands 7 of 7, spoken commands 6 of 7 (7 of 7 with the codes from the Q8_0
-  file). The spoken question "How many minutes are there in two hours?" calls `set_timer(120)` instead of being
-  answered, in the chat test and in the realtime test; typed, it is answered. The six other commands call the right
-  tools, and the spoken reply to the same question in speech mode is correct ("There are 120 minutes in two
-  hours."). The transcriptions of the commands are more complete than with the codes from the Q8_0 file (5 of 7
-  whole sentences against 2 of 7).
+  end-of-audio frame, no `<|im_end|>` inside a speech block; highest chance of `<|im_end|>` at any text slot 0.073.
+  The first codes had 2 early endings in 48 replies.
+- `agent.sh`: tool calls 7 of 7 spoken and 7 of 7 typed, the seven realtime commands as before (six tool calls,
+  the question answered).
+- `rteval.sh` with the guard on: 12 replies, none cut off, 2 of 485 words differ, 1.26–1.36× single, 1.20–1.34× in
+  the conversation, worst lag 63 ms.
 
-The guard already finishes every early ending, so the mixed codes would trade a failure that is handled for a
-wrong tool call that is not.
+The `omni-npu` configurations use these mixed codes, and the guard stays on. The mix was chosen among twelve on one
+failing reply and seven spoken commands, so it is fitted to a small test: the 72 seeded replies and the 24 teacher
+replies are the evidence that it holds more widely, and they are still few.
 
 ## Limits and what is not done
 
 - **Voice quality is not measured here.** Word errors measure intelligibility. The audio of both rounds is in
   `omni-audio/` on the workstation for listening (not in the repository).
-- **Replies that stopped speaking early: cause found, worked around, not cured.** See
-  [Replies that stopped speaking early](#replies-that-stopped-speaking-early). The guard
-  (`LFM3A_FINISH_SPEECH=1`, set in the NPU configurations) finishes the speech. The lean comes with the
-  Q8_0 file's weights; mixed GPTQ codes (`omni-npu-gmix`) make the wrong token 15 times less likely on the test
-  replies at a text KLD of 0.229 instead of 0.212, but one spoken question then calls a tool it should not, so
-  they are not the default.
+- **Replies that stopped speaking early: cause found, made rare, guarded.** See
+  [Replies that stopped speaking early](#replies-that-stopped-speaking-early). The lean comes with the Q8_0 file's
+  weights; the mixed GPTQ codes took it from 2 early endings in 48 replies to 0 in 72, at a text KLD of 0.222
+  instead of 0.212. Why the Q4_0 file's rounding removes it is not known, and the mix is fitted to a small test.
+  The guard (`LFM3A_FINISH_SPEECH=1`) finishes the speech if it still happens.
 - **The two-pass option is not validated by ear.** It gives 1.26–1.49× and the same word errors, but the model
   was trained with three passes.
 - **The interleaved phase** (six text slots of 40 ms between every twelve audio frames) is still the slowest part:
@@ -463,7 +473,8 @@ All scripts are in `scripts/`; copy them to `~/omni-tests` on the board. Results
 | Teacher replies replayed on configurations | `replay.sh tq "1 2 3 4" "1 2 3 4 5 6" q8cpu omni-npu …`, then `evalstat.py tq q8cpu omni-npu …` |
 | Teacher replies replayed on more configurations (uses the recorded replies) | `replay-teacher.sh <cfg…>`; per reply: `perreply.py tq q8cpu <cfg…>` |
 | The failing reply with a part of the backbone on the CPU or another pipeline | `locate.sh <label> CPU 6-11 ffn_`, `locate.sh <label> W8A8_STANDARD all ffn_`; results in `~/omni-tests/loc-results.txt` |
-| GPTQ codes from the Q4_0 file (30 min), mixed codes | the GPTQ command below with `$M/LFM3-Omni-2B-Q4_0.gguf ~/omni-tests/w4-gptq-q4` and without `--target`; then `codes-mix.sh`, configuration `omni-npu-gmix` |
+| GPTQ codes from the Q4_0 file (30 min) and the mixed folder | the GPTQ command below with `$M/LFM3-Omni-2B-Q4_0.gguf ~/omni-tests/w4-gptq-q4` and without `--target`; then `codes-mix.sh` → `~/omni-tests/w4-gptq-mix` |
+| Another mix screened, then validated | `codes-mix.sh w4-mix-x '<regex>'` or `mixscan.sh <name> '<regex>'`; `validate.sh <cfg> <codes folder>` |
 | GPTQ codes (30 min) | `taskset -c 4-7 env OMP_NUM_THREADS=4 ~/w4sim/gptq-w4 $M/LFM3-Omni-2B-Q8_0.gguf ~/omni-tests/w4-gptq --gptq --target $M/LFM3-Omni-2B-Q4_0.gguf --calib-model $M/LFM3-Omni-2B-Q8_0.gguf --calib-text ~/wikitext-2-raw/wiki.train.raw --chunks 64` |
 | Speech check | `CFGS="cpu omni-npu" SEEDS="1 2" ./ttseval.sh` |
 | Stage times of one sentence | `./bench.sh <tag> 3`, with any switch in front, e.g. `LFM3A_CODEC_FRAMES=1 ./bench.sh c1 3`; `python3 wavdiff.py a.wav b.wav` compares two results |

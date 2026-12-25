@@ -1,13 +1,13 @@
 #!/bin/bash
-# Mixed GPTQ codes: a folder of links, the codes made from the Q4_0 file (w4-gptq-q4) for the feed-forward weights of
-# layers 6-11 and the codes made from the Q8_0 file (w4-gptq) for the rest. Use it with omni-npu-gmix.env.
+# The GPTQ codes of the omni-npu configurations: a folder of links (~/omni-tests/w4-gptq-mix). The feed-forward
+# weights of layers 8-11 take the codes made from the Q4_0 file (w4-gptq-q4), all other weights the codes made from
+# the Q8_0 file (w4-gptq). usage: codes-mix.sh [<folder> <regex on the file name>]   for another mix
 cd ~/omni-tests
-mkdir -p w4-gptq-mix
+d=${1:-w4-gptq-mix}; re=${2:-'blk\.(8|9|10|11)\.ffn_'}
+/bin/rm -rf $d; mkdir -p $d
+n=0
 for f in w4-gptq/*; do
   b=$(basename $f)
-  case $b in
-    blk.6.ffn_*|blk.7.ffn_*|blk.8.ffn_*|blk.9.ffn_*|blk.10.ffn_*|blk.11.ffn_*) ln -sf $PWD/w4-gptq-q4/$b w4-gptq-mix/$b ;;
-    *) ln -sf $PWD/$f w4-gptq-mix/$b ;;
-  esac
+  if echo "$b" | grep -Eq "$re"; then ln -sf $PWD/w4-gptq-q4/$b $d/$b; n=$((n+1)); else ln -sf $PWD/$f $d/$b; fi
 done
-ls w4-gptq-mix | wc -l
+echo "$d: $(ls $d | wc -l) files, $n from w4-gptq-q4"

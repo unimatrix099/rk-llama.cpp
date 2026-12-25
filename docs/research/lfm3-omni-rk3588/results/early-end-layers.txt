@@ -1,3 +1,6 @@
+NOTE: in every line of this file up to the validate.sh part, 'omni-npu' is the configuration with the first codes (all from the Q8_0 file, ~/omni-tests/w4-gptq).
+      Since then omni-npu.env points at the mixed codes of codes-mix.sh (w4-gptq-mix = the mix called f8-11 / omni-npu-g811 here).
+
 == the failing reply (--seed 3, question 4, recorded on omni-npu) replayed with parts of the backbone changed (locate.sh)
    cpu-X: X computes on the CPU from the Q4_0 file; npu-only-X: everything but X on the CPU; w8-X: X on the NPU with 8-bit weights from the Q4_0 file;
    rtn4-X: X on the NPU with 4-bit weights rounded from the Q4_0 file, without GPTQ codes
@@ -204,3 +207,64 @@ up after 6s, RSS 2808 MiB
 [realtime-speak] speech 3.20s (streamed in 3.22s) | after end of speech: first text/call 0.31s, first audio 0.71s, done 3.31s | audio out 3.60s (gen RTF 0.72) | calls=[] text='This is a sandwich, and it looks ready to eat.'
 [realtime-speak] speech 2.56s (streamed in 2.58s) | after end of speech: first text/call 0.19s, first audio 0.50s, done 3.64s | audio out 4.72s (gen RTF 0.66) | calls=[] text='There are 120 minutes in two hours.'
 == peak RSS: VmHWM:	 4797220 kB
+
+== mixscan.sh: mixes screened on the failing reply and the spoken tool commands
+none (0 files): failing reply text_end 0.429 im_end 0.560 | tool-call score: 7/7 | cmd6 chat: PASS | cmd6 realtime: calls=[] text='There are 120 minutes in 2 hours.'
+f6-11 (18 files): failing reply text_end 0.798 im_end 0.036 | tool-call score: 6/7 | cmd6 chat: FAIL | cmd6 realtime: calls=['set_timer({"minutes":120,"label":"2 hours"})'] text=''
+f7-8 (6 files): failing reply text_end 0.840 im_end 0.121 | tool-call score: 7/7 | cmd6 chat: PASS | cmd6 realtime: calls=[] text='2 hours equals 120 minutes.'
+f7-8-22 (9 files): failing reply text_end 0.809 im_end 0.148 | tool-call score: 7/7 | cmd6 chat: PASS | cmd6 realtime: calls=[] text='2 hours equals 120 minutes.'
+f6-9 (12 files): failing reply text_end 0.702 im_end 0.223 | tool-call score: 7/7 | cmd6 chat: PASS | cmd6 realtime: calls=[] text='2 hours equals 120 minutes.'
+f8-11 (12 files): failing reply text_end 0.817 im_end 0.031 | tool-call score: 7/7 | cmd6 chat: PASS | cmd6 realtime: calls=[] text='There are 120 minutes in 2 hours.'
+up6-11 (6 files): failing reply text_end 0.515 im_end 0.453 | tool-call score: 7/7 | cmd6 chat: PASS | cmd6 realtime: calls=[] text='There are 120 minutes in 2 hours.'
+updown6-11 (12 files): failing reply text_end 0.830 im_end 0.066 | tool-call score: 7/7 | cmd6 chat: PASS | cmd6 realtime: calls=[] text='There are 120 minutes in 2 hours.'
+upgate6-11 (12 files): failing reply text_end 0.594 im_end 0.300 | tool-call score: 7/7 | cmd6 chat: PASS | cmd6 realtime: calls=[] text='2 hours equals 120 minutes.'
+up-all (24 files): failing reply text_end 0.873 im_end 0.110 | tool-call score: 7/7 | cmd6 chat: PASS | cmd6 realtime: calls=[] text='2 hours equal 120 minutes.'
+f6-11-18-23 (36 files): failing reply text_end 0.847 im_end 0.024 | tool-call score: 6/7 | cmd6 chat: FAIL | cmd6 realtime: calls=['set_timer({"minutes":120,"label":"2 hours"})'] text=''
+ffn-all (72 files): failing reply text_end 0.954 im_end 0.004 | tool-call score: 7/7 | cmd6 chat: PASS | cmd6 realtime: calls=['set_timer({"minutes":120,"label":"2 hours"})'] text=''
+
+== validate.sh omni-npu-g811 w4-mix-f8-11 (the mix now in w4-gptq-mix), then quick check of the up/down mix
+== 24 teacher replies and the failing reply (guard off)
+failing reply: txtlog pos 263 slots 4 sampled 124900 p_sampled 3.076e-02 p_text_end 8.169e-01 p_im_end 3.076e-02 top 125014 IM_END
+== text KLD
+omni-npu-g811  Mean    KLD:   0.222338 ±   0.006887 | Same top p: 76.618 ± 0.937 % | Mean PPL(Q)                   :  33.2778
+== agent test (guard on)
+[voice-tools] tool-call score: 7/7
+[text-tools] tool-call score: 7/7
+[realtime-tools] speech 1.76s (streamed in 1.78s) | after end of speech: first text/call 2.76s, first audio -, done 2.76s | audio out 0.00s | calls=['set_light({"room":"kitchen","state":"on"})'] text=''
+[realtime-tools] speech 2.88s (streamed in 2.92s) | after end of speech: first text/call 1.16s, first audio -, done 1.16s | audio out 0.00s | calls=['set_timer({"minutes":10,"label":"pasta"})'] text=''
+[realtime-tools] speech 3.20s (streamed in 3.24s) | after end of speech: first text/call 1.26s, first audio -, done 1.27s | audio out 0.00s | calls=['get_weather({"city":"Bucharest","day":"tomorrow"})'] text=''
+[realtime-tools] speech 2.56s (streamed in 2.59s) | after end of speech: first text/call 1.71s, first audio -, done 1.71s | audio out 0.00s | calls=['set_light({"room":"bedroom","state":"on","brightness":30})'] text=''
+[realtime-tools] speech 1.28s (streamed in 1.30s) | after end of speech: first text/call 2.03s, first audio -, done 2.03s | audio out 0.00s | calls=['play_music({"query":"jazz"})'] text=''
+[realtime-tools] speech 2.24s (streamed in 2.27s) | after end of speech: first text/call 1.62s, first audio -, done 1.62s | audio out 0.00s | calls=['set_light({"room":"living room","state":"off"})'] text=''
+[realtime-tools] speech 2.56s (streamed in 2.60s) | after end of speech: first text/call 0.29s, first audio -, done 0.66s | audio out 0.00s | calls=[] text='There are 120 minutes in 2 hours.'
+[realtime-speak] speech 3.20s (streamed in 3.23s) | after end of speech: first text/call 0.20s, first audio 0.59s, done 3.93s | audio out 4.56s (gen RTF 0.73) | calls=[] text='This is a bowl of soup. It looks ready to eat.'
+[realtime-speak] speech 2.56s (streamed in 2.58s) | after end of speech: first text/call 0.20s, first audio 0.54s, done 3.65s | audio out 4.56s (gen RTF 0.68) | calls=[] text='There are 120 minutes in two hours.'
+== seeded realtime runs, guard off
+seed 1: turns 12, end frames 12, TEXT_END 12, IM_END in a speech block 0, highest im_end at a text slot 0.008704
+seed 2: turns 12, end frames 12, TEXT_END 12, IM_END in a speech block 0, highest im_end at a text slot 0.0002089
+seed 3: turns 12, end frames 12, TEXT_END 12, IM_END in a speech block 0, highest im_end at a text slot 0.002431
+seed 4: turns 12, end frames 12, TEXT_END 12, IM_END in a speech block 0, highest im_end at a text slot 0.00131
+seed 5: turns 12, end frames 12, TEXT_END 12, IM_END in a speech block 0, highest im_end at a text slot 0.07305
+seed 6: turns 12, end frames 12, TEXT_END 12, IM_END in a speech block 0, highest im_end at a text slot 0.004101
+== rteval (guard on)
+audio 8.08s, 1.36x real time, worst lag +0 ms, late chunks 0
+audio 17.28s, 1.28x real time, worst lag +0 ms, late chunks 0
+audio 23.04s, 1.26x real time, worst lag +0 ms, late chunks 0
+audio 14.72s, 1.28x real time, worst lag +0 ms, late chunks 0
+audio 19.44s, 1.30x real time, worst lag +0 ms, late chunks 0
+audio 10.64s, 1.32x real time, worst lag +29 ms, late chunks 2
+audio 6.16s, 1.34x real time, worst lag +0 ms, late chunks 0
+audio 15.20s, 1.28x real time, worst lag +31 ms, late chunks 2
+audio 24.32s, 1.24x real time, worst lag +0 ms, late chunks 0
+audio 18.24s, 1.22x real time, worst lag +0 ms, late chunks 0
+audio 19.92s, 1.21x real time, worst lag +3 ms, late chunks 1
+audio 15.20s, 1.20x real time, worst lag +63 ms, late chunks 9
+rteval-omni-npu-g811.log: replies 12 (transcripts 12), with differences 1, words 2/485
+== 24 teacher replies and the failing reply (guard off)
+failing reply: txtlog pos 263 slots 4 sampled 124900 p_sampled 6.573e-02 p_text_end 8.297e-01 p_im_end 6.573e-02 top 125014 IM_END
+== text KLD
+omni-npu-gud   Mean    KLD:   0.222307 ±   0.006903 | Same top p: 77.157 ± 0.930 % | Mean PPL(Q)                   :  33.2381
+q8cpu (teacher)          replies  24 text slots   998 | first choice differs    0 (0.00%) | -log p 0.1887 | <|im_end|> at the end of text: mean 0.0028 max 0.041, above <|text_end|> in 0
+omni-npu                 replies  24 text slots   998 | first choice differs  153 (15.33%) | -log p 0.4421 | <|im_end|> at the end of text: mean 0.0066 max 0.102, above <|text_end|> in 1
+omni-npu-g8110           replies  24 text slots   998 | first choice differs  155 (15.53%) | -log p 0.4602 | <|im_end|> at the end of text: mean 0.0004 max 0.006, above <|text_end|> in 0
+omni-npu-gud0            replies  24 text slots   998 | first choice differs  151 (15.13%) | -log p 0.4688 | <|im_end|> at the end of text: mean 0.0013 max 0.021, above <|text_end|> in 0
