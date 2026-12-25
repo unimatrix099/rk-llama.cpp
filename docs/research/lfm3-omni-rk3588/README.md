@@ -404,8 +404,23 @@ cost no speed and no memory: failing reply 0.036, highest of the 24 replies 0.00
 against 0.212. With the mixed codes and the guard off, the six questions at `--seed 3` (the seed of the failing
 reply) all end with `<|text_end|>` and an end-of-audio frame; `rteval.sh omni-npu-gmix`: 12 replies, none cut off,
 1 of 482 words differ, 1.25–1.38× single, 1.20–1.33× in the conversation. `omni-npu` still uses the codes from the
-Q8_0 file with the guard; the mixed codes are a configuration next to it (`omni-npu-gmix.env`), checked on these
-24 + 12 + 6 replies only, not with the agent test.
+Q8_0 file with the guard; the mixed codes are a configuration next to it (`omni-npu-gmix.env`).
+
+**The mixed codes are not the default, because the agent test lost one tool decision.** Two further checks
+(`gmix-check.sh`):
+
+- Seeded realtime runs with the guard off, seeds 1–6, 72 replies: all 72 end with `<|text_end|>` and an
+  end-of-audio frame, no `<|im_end|>` inside a speech block, highest chance of `<|im_end|>` at any text slot 0.021.
+  The codes from the Q8_0 file had 2 early endings in 48 replies.
+- `agent.sh omni-npu-gmix`: typed commands 7 of 7, spoken commands 6 of 7 (7 of 7 with the codes from the Q8_0
+  file). The spoken question "How many minutes are there in two hours?" calls `set_timer(120)` instead of being
+  answered, in the chat test and in the realtime test; typed, it is answered. The six other commands call the right
+  tools, and the spoken reply to the same question in speech mode is correct ("There are 120 minutes in two
+  hours."). The transcriptions of the commands are more complete than with the codes from the Q8_0 file (5 of 7
+  whole sentences against 2 of 7).
+
+The guard already finishes every early ending, so the mixed codes would trade a failure that is handled for a
+wrong tool call that is not.
 
 ## Limits and what is not done
 
@@ -415,7 +430,8 @@ Q8_0 file with the guard; the mixed codes are a configuration next to it (`omni-
   [Replies that stopped speaking early](#replies-that-stopped-speaking-early). The guard
   (`LFM3A_FINISH_SPEECH=1`, set in the NPU configurations) finishes the speech. The lean comes with the
   Q8_0 file's weights; mixed GPTQ codes (`omni-npu-gmix`) make the wrong token 15 times less likely on the test
-  replies at a text KLD of 0.229 instead of 0.212, and are not the default.
+  replies at a text KLD of 0.229 instead of 0.212, but one spoken question then calls a tool it should not, so
+  they are not the default.
 - **The two-pass option is not validated by ear.** It gives 1.26–1.49× and the same word errors, but the model
   was trained with three passes.
 - **The interleaved phase** (six text slots of 40 ms between every twelve audio frames) is still the slowest part:
