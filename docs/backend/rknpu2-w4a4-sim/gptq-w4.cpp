@@ -6,6 +6,7 @@
 //   gptq-w4 <weights.gguf> <out dir> --zero  [--names a,b,...]   all-zero codes (test: proves the codes are used)
 //   gptq-w4 <weights.gguf> <out dir> --rtn   [--names a,b,...]   the backend's own rounding (test: bit identity)
 //   gptq-w4 <weights.gguf> <out dir> --gptq --calib-model <q8.gguf> --calib-text <file> [--chunks 64] [--clip c]
+//       [--calib-inputs <file>]  adds decoder inputs recorded with LLAMA_DUMP_DECODE_INPUTS=<file> (speech frames)
 //       GPTQ: H = X^T X per matmul input from a CPU prefill of --calib-model over --chunks x 512 tokens of
 //       --calib-text (evenly spaced offsets), rotated per weight with its Hadamard signs; codes per row with
 //       one scale (clip * amax / 7, default the backend's b_clip). K_op > 4096: H's Hadamard-block diagonal
@@ -26,6 +27,7 @@
 #include "rknpu2-w4-codes.h"
 
 #include <chrono>
+#include <filesystem>
 #include <cstdlib>
 #include <fstream>
 #include <map>
@@ -130,7 +132,56 @@ static bool calib_cb(struct ggml_tensor* t, bool ask, void*) {
     return true;
 }
 
-static bool calibrate(const char* model_path, const char* text_path, int chunks) {
+// --calib-inputs: the decoder inputs recorded with LLAMA_DUMP_DECODE_INPUTS (tokens and embd rows, e.g. the audio
+// frames of spoken conversations). A position that does not follow the previous one cuts the sequence back to it.
+static long calibrate_inputs(llama_context* ctx, const llama_model* model, const char* path) {
+    FILE* f = fopen(path, "rb");
+    if (!f) { fprintf(stderr, "cannot read %s\n", path); return -1; }
+    const int n_embd = llama_model_n_embd_inp(model);
+    const int n_ctx = (int)llama_n_ctx(ctx);
+    llama_memory_t mem = llama_get_memory(ctx);
+    llama_memory_clear(mem, true);
+    std::vector<llama_token> toks; std::vector<float> embd; std::vector<llama_pos> pos;
+    long total = 0, skipped = 0; int last = -1;
+    auto flush = [&]() -> bool {
+        const int n = (int)pos.size();
+        if (n == 0) return true;
+        const bool is_embd = toks.empty();
+        llama_batch b = llama_batch_init(n, is_embd ? n_embd : 0, 1);
+        b.n_tokens = n;
+        for (int i = 0; i < n; ++i) { b.pos[i] = pos[i]; b.n_seq_id[i] = 1; b.seq_id[i][0] = 0; b.logits[i] = 0; if (!is_embd) b.token[i] = toks[i]; }
+        if (is_embd) memcpy(b.embd, embd.data(), embd.size() * sizeof(float));
+        g_done_chunk.clear();
+        const int ret = llama_decode(ctx, b);
+        llama_batch_free(b);
+        total += n; toks.clear(); embd.clear(); pos.clear();
+        if (ret != 0) { fprintf(stderr, "decode of recorded inputs failed\n"); return false; }
+        return true;
+    };
+    int32_t rec[2];
+    std::vector<float> row((size_t)n_embd);
+    while (fread(rec, sizeof(int32_t), 2, f) == 2) {
+        const bool is_embd = rec[1] < 0;
+        if (is_embd && fread(row.data(), sizeof(float), (size_t)n_embd, f) != (size_t)n_embd) break;
+        if (rec[0] >= n_ctx) { skipped++; continue; }
+        const bool run_breaks = rec[0] != last + 1 || (int)pos.size() >= 256 || (!pos.empty() && is_embd != toks.empty());
+        if (run_breaks && !flush()) { fclose(f); return -1; }
+        if (rec[0] != last + 1) {
+            if (rec[0] == 0) llama_memory_clear(mem, true); else llama_memory_seq_rm(mem, 0, rec[0], -1);
+        }
+        pos.push_back(rec[0]);
+        if (is_embd) embd.insert(embd.end(), row.begin(), row.end()); else toks.push_back(rec[1]);
+        last = rec[0];
+        if (total % 2048 < 16) fprintf(stderr, "\rrecorded inputs: %ld", total);
+    }
+    fclose(f);
+    if (!flush()) return -1;
+    fprintf(stderr, "\n");
+    if (skipped) printf("recorded inputs: %ld positions beyond the context of %d skipped\n", skipped, n_ctx);
+    return total;
+}
+
+static bool calibrate(const char* model_path, const char* text_path, int chunks, const char* inputs_path) {
     std::ifstream in(text_path); std::stringstream ss; ss << in.rdbuf();
     const std::string text = ss.str();
     llama_backend_init();
@@ -139,7 +190,7 @@ static bool calibrate(const char* model_path, const char* text_path, int chunks)
     llama_model* model = llama_model_load_from_file(model_path, mp);
     if (!model) return false;
     llama_context_params cp = llama_context_default_params();
-    cp.n_ctx = 512; cp.n_batch = 512; cp.n_ubatch = 512; cp.n_threads = 4; cp.n_threads_batch = 4;
+    cp.n_ctx = inputs_path ? 4096 : 512; cp.n_batch = 512; cp.n_ubatch = 512; cp.n_threads = 4; cp.n_threads_batch = 4;
     cp.cb_eval = calib_cb; cp.cb_eval_user_data = nullptr;
     llama_context* ctx = llama_init_from_model(model, cp);
     const llama_vocab* vocab = llama_model_get_vocab(model);
@@ -156,6 +207,9 @@ static bool calibrate(const char* model_path, const char* text_path, int chunks)
         fprintf(stderr, "\rcalibration chunk %d/%d", c + 1, chunks);
     }
     fprintf(stderr, "\n");
+    long n_rec = 0;
+    if (inputs_path && (n_rec = calibrate_inputs(ctx, model, inputs_path)) < 0) return false;
+    if (inputs_path) printf("calibration: %ld recorded positions from %s\n", n_rec, inputs_path);
     llama_free(ctx);
     llama_model_free(model);
     size_t bytes = 0; for (auto& e : g_acc) bytes += e.second.H.size() * 8;
@@ -206,8 +260,9 @@ int main(int argc, char** argv) {
         return 2;
     }
     const std::string out = argv[2], mode = argv[3];
+    std::filesystem::create_directories(out);   // before the calibration, which takes half an hour
     std::set<std::string> names;
-    const char *calib_model = nullptr, *calib_text = nullptr, *target = argv[1];
+    const char *calib_model = nullptr, *calib_text = nullptr, *calib_inputs = nullptr, *target = argv[1];
     int chunks = 64;
     float clip = rknpu2_calibration::b_clip_factor();
     for (int i = 4; i + 1 < argc; ++i) {
@@ -217,6 +272,7 @@ int main(int argc, char** argv) {
         }
         if (strcmp(argv[i], "--calib-model") == 0) calib_model = argv[i + 1];
         if (strcmp(argv[i], "--calib-text") == 0) calib_text = argv[i + 1];
+        if (strcmp(argv[i], "--calib-inputs") == 0) calib_inputs = argv[i + 1];
         if (strcmp(argv[i], "--chunks") == 0) chunks = atoi(argv[i + 1]);
         if (strcmp(argv[i], "--clip") == 0) clip = (float)atof(argv[i + 1]);
         if (strcmp(argv[i], "--target") == 0) target = argv[i + 1];
@@ -224,7 +280,7 @@ int main(int argc, char** argv) {
     const auto t0 = std::chrono::steady_clock::now();
     if (mode == "--gptq") {
         if (!calib_model || !calib_text) { fprintf(stderr, "--gptq needs --calib-model and --calib-text\n"); return 2; }
-        if (!calibrate(calib_model, calib_text, chunks)) return 1;
+        if (!calibrate(calib_model, calib_text, chunks, calib_inputs)) return 1;
     }
     if (mode != "--zero" && mode != "--rtn" && mode != "--gptq") { fprintf(stderr, "unknown mode %s\n", mode.c_str()); return 2; }
 

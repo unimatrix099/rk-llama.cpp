@@ -283,8 +283,9 @@ pass at 1.0.
 Text tokens are picked greedily, so 0.56 against 0.43 ends the turn. Over 12 replies that ended normally (seeds 1
 and 2, six questions), the probability of `<|im_end|>` in that slot was on average 0.2% on the Q8_0 CPU backbone
 (highest 1.5%), 1.7% with the GPTQ codes (highest 12.6%) and 1.6% with plain 4-bit rounding (highest 16.3%). So the
-model itself leaves the choice slightly open, and the error of 4-bit weights makes `<|im_end|>` about ten times
-more likely, whichever way the 4 bits are chosen. Three early endings in about 100 replies fit that.
+model itself leaves the choice slightly open, and the NPU backbones leaned further toward `<|im_end|>` in these
+replies. A larger comparison (next section) shows that neither the 4-bit weights nor the calibration data can be
+singled out for it. Three early endings in about 100 replies fit these numbers.
 
 **What is done.** `LFM3A_FINISH_SPEECH=1` takes an `<|im_end|>` inside a speech block, before `<|text_end|>`, as
 `<|text_end|>`: the text ends and the speech of the written text is finished. It is off by default (the reference
@@ -301,15 +302,47 @@ words heard differently, 1.24–1.35× single and 1.21–1.29× in the conversat
 `<|im_end|>` away from the end of the text was 0.26 in the failing reply, below the word that was chosen).
 
 
+### GPTQ codes calibrated on spoken conversations: no gain
+
+The codes in use were calibrated on wikitext only, so new codes calibrated on speech were the obvious cure to try.
+48 new spoken questions (`calib-questions.txt`, not the test questions) were answered by the Q8_0 backbone on the
+CPU, alone and in four conversations of six (72 replies, 788 s of speech), and every decoder input was recorded
+(`LLAMA_DUMP_DECODE_INPUTS`, `calib-record.sh`): 16,960 positions, 12,599 of them audio frames. `gptq-w4
+--calib-inputs` added them to the 64 wikitext chunks (45 minutes on the board).
+
+To compare, 24 replies to the test questions were recorded on the Q8_0 CPU backbone (the teacher, seeds 1–4) and
+replayed on each configuration (`replay.sh`, `evalstat.py`; 998 text slots):
+
+| Backbone | First choice differs from the teacher | −log p of the teacher's tokens | `<\|im_end\|>` at the end of the text, mean / highest |
+|---|---|---|---|
+| Q8_0 on the CPU (teacher) | 0% | 0.189 | 0.003 / 0.04 |
+| Q4_0 on the CPU | 7.8% | 0.290 | 0.0002 / 0.002 |
+| NPU, 8-bit weights, 8-bit activations | 3.3% | 0.217 | 0.009 / 0.14 |
+| NPU, 4-bit GPTQ codes from wikitext (in use) | 15.3% | 0.442 | 0.007 / 0.10 |
+| The same with 12-bit activations | 15.0% | 0.437 | 0.005 / 0.07 |
+| NPU, 4-bit GPTQ codes from wikitext and speech (new) | 15.8% | 0.455 | 0.008 / 0.10 |
+| NPU, 4-bit plain rounding | 16.8% | 0.468 | 0.013 / 0.17 |
+
+The new codes are not better on any column, their text KLD is slightly worse (0.227 against 0.212), and on the
+failing reply they give `<|im_end|>` 0.82 against 0.56. They were deleted; the wikitext codes stay.
+
+What the table does and does not say:
+- The calibration data is not the cause. Speech in the calibration changes nothing measurable.
+- The last column is carried by one or two replies per row, so 24 replies cannot rank the NPU rows against each
+  other. It does not single out 4-bit weights (the 8-bit NPU backbone has the same level) or 8-bit activations
+  (12 bits change nothing).
+- The teacher itself gives `<|im_end|>` up to 4% here and 10% in the failing reply. The choice is a soft spot of
+  the model, and any numerical difference can tip a single reply. The guard above is the fix that holds
+  whatever the backbone; nothing tested removes the cause.
+
 ## Limits and what is not done
 
 - **Voice quality is not measured here.** Word errors measure intelligibility. The audio of both rounds is in
   `omni-audio/` on the workstation for listening (not in the repository).
 - **Replies that stopped speaking early: cause found, worked around, not cured.** See
-  [Replies that stopped speaking early](#replies-that-stopped-speaking-early). The workaround
-  (`LFM3A_FINISH_SPEECH=1`, set in the NPU configurations) finishes the speech; the 4-bit backbone still makes the
-  wrong choice of token about once in 30 replies, and new GPTQ codes calibrated on spoken conversations (not only
-  wikitext) are the untested cure.
+  [Replies that stopped speaking early](#replies-that-stopped-speaking-early). The guard
+  (`LFM3A_FINISH_SPEECH=1`, set in the NPU configurations) finishes the speech. GPTQ codes calibrated on spoken
+  conversations did not make the wrong token less likely, and neither did 12-bit activations.
 - **The two-pass option is not validated by ear.** It gives 1.26–1.49× and the same word errors, but the model
   was trained with three passes.
 - **The interleaved phase** (six text slots of 40 ms between every twelve audio frames) is still the slowest part:
@@ -337,6 +370,8 @@ All scripts are in `scripts/`; copy them to `~/omni-tests` on the board. Results
 | Build | `scripts/sync.sh` from the repository root (copies changed files, builds `llama-tts`, `llama-server`, `llama-bench`) |
 | End-code and end-of-text log of every reply, by seed | `hunt.sh omni-npu <tag> <seeds…>`, then `eosstat.py hunt/<tag>-s<seed>.eos` |
 | A reply recorded and replayed on other backbones | `replay.sh <tag> "<seeds>" "<questions>" omni-npu q8cpu w4a8-q8`, then `endstat.py <tag> omni-npu q8cpu w4a8-q8` |
+| Decoder inputs of spoken conversations for calibration (30 min) | `calib-record.sh` → `~/omni-tests/calib-inputs.bin`; add `--calib-inputs ~/omni-tests/calib-inputs.bin` to the GPTQ command below |
+| Teacher replies replayed on configurations | `replay.sh tq "1 2 3 4" "1 2 3 4 5 6" q8cpu omni-npu …`, then `evalstat.py tq q8cpu omni-npu …` |
 | GPTQ codes (30 min) | `taskset -c 4-7 env OMP_NUM_THREADS=4 ~/w4sim/gptq-w4 $M/LFM3-Omni-2B-Q8_0.gguf ~/omni-tests/w4-gptq --gptq --target $M/LFM3-Omni-2B-Q4_0.gguf --calib-model $M/LFM3-Omni-2B-Q8_0.gguf --calib-text ~/wikitext-2-raw/wiki.train.raw --chunks 64` |
 | Speech check | `CFGS="cpu omni-npu" SEEDS="1 2" ./ttseval.sh` |
 | Stage times of one sentence | `./bench.sh <tag> 3`, with any switch in front, e.g. `LFM3A_CODEC_FRAMES=1 ./bench.sh c1 3`; `python3 wavdiff.py a.wav b.wav` compares two results |

@@ -1,0 +1,22 @@
+== 24 replies recorded on the Q8_0 CPU backbone (seeds 1-4, six test questions), replayed on each configuration (evalstat.py)
+q8cpu (teacher)          replies  24 text slots   998 | first choice differs    0 (0.00%) | -log p 0.1887 | <|im_end|> at the end of text: mean 0.0028 max 0.041, above <|text_end|> in 0
+omni-npu                 replies  24 text slots   998 | first choice differs  153 (15.33%) | -log p 0.4421 | <|im_end|> at the end of text: mean 0.0066 max 0.102, above <|text_end|> in 1
+omni-npu-g2              replies  24 text slots   998 | first choice differs  158 (15.83%) | -log p 0.4545 | <|im_end|> at the end of text: mean 0.0080 max 0.097, above <|text_end|> in 0
+w4a8-q8                  replies  24 text slots   998 | first choice differs  168 (16.83%) | -log p 0.4683 | <|im_end|> at the end of text: mean 0.0132 max 0.172, above <|text_end|> in 0
+w8a8-q8                  replies  24 text slots   998 | first choice differs   33 (3.31%) | -log p 0.2167 | <|im_end|> at the end of text: mean 0.0085 max 0.140, above <|text_end|> in 0
+cpu                      replies  24 text slots   998 | first choice differs   78 (7.82%) | -log p 0.2897 | <|im_end|> at the end of text: mean 0.0002 max 0.002, above <|text_end|> in 0
+w4a12-gptq               replies  24 text slots   998 | first choice differs  150 (15.03%) | -log p 0.4370 | <|im_end|> at the end of text: mean 0.0053 max 0.072, above <|text_end|> in 1
+
+== text KLD (kld.sh)
+omni-npu: Mean    KLD:   0.212384 ±   0.006580
+Same top p: 77.647 ± 0.923 %
+omni-npu-g2: Mean    KLD:   0.226662 ±   0.006718
+Same top p: 76.618 ± 0.937 %
+
+== the failing reply (--seed 3, question 4) on the new codes
+txtlog pos 263 slots 4 sampled 124900 p_sampled 8.215e-01 p_text_end 1.542e-01 p_im_end 8.215e-01 top 124900 IM_END
+
+== calibration
+calibration: 16960 recorded positions from /home/pi/omni-tests/calib-inputs.bin
+calibration: 64 chunks x 512 tokens, 96 inputs, 3.17 GB of Hessians
+142 files written to /home/pi/omni-tests/w4-gptq2 in 2703 s

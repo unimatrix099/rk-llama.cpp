@@ -2260,6 +2260,27 @@ int llama_context::decode(const llama_batch_ext & batch_inp) {
         return -1;
     }
 
+    // LLAMA_DUMP_DECODE_INPUTS=file: every decoded entry as (int32 pos, int32 token or -1, then the embd row if -1),
+    // the calibration data of docs/backend/rknpu2-w4a4-sim/gptq-w4.cpp --calib-inputs
+    {
+        static FILE * f_dump = []() {
+            const char * path = getenv("LLAMA_DUMP_DECODE_INPUTS");
+            return path ? fopen(path, "wb") : nullptr;
+        }();
+        if (f_dump) {
+            const llama_batch & b = balloc->get_batch();
+            for (size_t i = 0; i < batch_inp.tokens.size(); i++) {
+                const auto & tok = batch_inp.tokens[i];
+                const int32_t rec[2] = { (int32_t) b.pos[i], tok.has_embd ? -1 : (int32_t) tok.id };
+                fwrite(rec, sizeof(int32_t), 2, f_dump);
+                if (tok.has_embd) {
+                    fwrite(batch_inp.embd.data() + tok.embd_off, sizeof(float), batch_inp.n_embd, f_dump);
+                }
+            }
+            fflush(f_dump);
+        }
+    }
+
     const uint32_t n_tokens_all  = balloc->get_n_tokens();
     const uint32_t n_outputs_all = balloc->get_n_outputs();
 
