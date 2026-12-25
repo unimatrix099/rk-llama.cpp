@@ -1,0 +1,154 @@
+== the failing reply (--seed 3, question 4, recorded on omni-npu) replayed with parts of the backbone changed (locate.sh)
+   cpu-X: X computes on the CPU from the Q4_0 file; npu-only-X: everything but X on the CPU; w8-X: X on the NPU with 8-bit weights from the Q4_0 file;
+   rtn4-X: X on the NPU with 4-bit weights rounded from the Q4_0 file, without GPTQ codes
+none                   pos 263 text_end 0.429 im_end 0.560 top 124900
+all                    pos 263 text_end 0.977 im_end 0.016 top 125014
+cpu-0-5                pos 263 text_end 0.265 im_end 0.719 top 124900
+cpu-6-11               pos 263 text_end 0.948 im_end 0.030 top 125014
+cpu-12-17              pos 263 text_end 0.096 im_end 0.875 top 124900
+cpu-18-23              pos 263 text_end 0.956 im_end 0.042 top 125014
+npu-only-0-5           pos 263 text_end 0.970 im_end 0.022 top 125014
+npu-only-6-11          pos 263 text_end 0.418 im_end 0.563 top 124900
+npu-only-12-17         pos 263 text_end 0.993 im_end 0.003 top 125014
+npu-only-18-23         pos 263 text_end 0.888 im_end 0.081 top 125014
+cpu-ffn                pos 263 text_end 0.956 im_end 0.036 top 125014
+cpu-attn               pos 263 text_end 0.519 im_end 0.449 top 125014
+cpu-conv               pos 263 text_end 0.573 im_end 0.418 top 125014
+cpu-attn-conv          pos 263 text_end 0.530 im_end 0.449 top 125014
+cpu-L0                 pos 263 text_end 0.382 im_end 0.594 top 124900
+cpu-L1                 pos 263 text_end 0.291 im_end 0.699 top 124900
+cpu-L2                 pos 263 text_end 0.354 im_end 0.641 top 124900
+cpu-L3                 pos 263 text_end 0.435 im_end 0.554 top 124900
+cpu-L4                 pos 263 text_end 0.249 im_end 0.748 top 124900
+cpu-L5                 pos 263 text_end 0.498 im_end 0.466 top 125014
+cpu-L6                 pos 263 text_end 0.309 im_end 0.684 top 124900
+cpu-L7                 pos 263 text_end 0.710 im_end 0.260 top 125014
+cpu-L8                 pos 263 text_end 0.773 im_end 0.200 top 125014
+cpu-L9                 pos 263 text_end 0.480 im_end 0.503 top 124900
+cpu-L10                pos 263 text_end 0.581 im_end 0.415 top 125014
+cpu-L11                pos 263 text_end 0.539 im_end 0.451 top 125014
+cpu-L12                pos 263 text_end 0.227 im_end 0.737 top 124900
+cpu-L13                pos 263 text_end 0.394 im_end 0.602 top 124900
+cpu-L14                pos 263 text_end 0.415 im_end 0.580 top 124900
+cpu-L15                pos 263 text_end 0.464 im_end 0.523 top 124900
+cpu-L16                pos 263 text_end 0.188 im_end 0.798 top 124900
+cpu-L17                pos 263 text_end 0.517 im_end 0.466 top 125014
+cpu-L18                pos 263 text_end 0.306 im_end 0.686 top 124900
+cpu-L19                pos 263 text_end 0.514 im_end 0.480 top 125014
+cpu-L20                pos 263 text_end 0.356 im_end 0.635 top 124900
+cpu-L21                pos 263 text_end 0.483 im_end 0.509 top 124900
+cpu-L22                pos 263 text_end 0.837 im_end 0.155 top 125014
+cpu-L23                pos 263 text_end 0.597 im_end 0.396 top 125014
+cpu-ffn-6-11           pos 263 text_end 0.924 im_end 0.061 top 125014
+cpu-ffn-7-8            pos 263 text_end 0.831 im_end 0.131 top 125014
+cpu-ffn-7-8-22         pos 263 text_end 0.817 im_end 0.139 top 125014
+cpu-ffn-22             pos 263 text_end 0.388 im_end 0.601 top 124900
+cpu-ffn-18-23          pos 263 text_end 0.672 im_end 0.323 top 125014
+cpu-nonffn-7-8-22      pos 263 text_end 0.860 im_end 0.125 top 125014
+cpu-up-7-8-22          pos 263 text_end 0.641 im_end 0.345 top 125014
+cpu-gate-7-8-22        pos 263 text_end 0.398 im_end 0.588 top 124900
+cpu-down-7-8-22        pos 263 text_end 0.651 im_end 0.327 top 125014
+cpu-up-all             pos 263 text_end 0.863 im_end 0.132 top 125014
+cpu-gate-all           pos 263 text_end 0.198 im_end 0.773 top 124900
+cpu-down-all           pos 263 text_end 0.211 im_end 0.757 top 124900
+w8-ffn-all             pos 263 text_end 0.984 im_end 0.013 top 125014
+w8-ffn-6-11            pos 263 text_end 0.934 im_end 0.058 top 125014
+w8-ffn-7-8-22          pos 263 text_end 0.814 im_end 0.141 top 125014
+w8-all                 pos 263 text_end 0.992 im_end 0.006 top 125014
+rtn4-ffn-6-11          pos 263 text_end 0.871 im_end 0.073 top 125014
+rtn4-ffn-all           pos 263 text_end 0.962 im_end 0.017 top 125014
+rtn4-all               pos 263 text_end 0.814 im_end 0.005 top 125014
+
+== codes made from the Q4_0 file (omni-npu-gq4), mixed codes (omni-npu-gmix), 8-bit feed-forward weights in layers 6-11 / all layers (omni-npu-f611 / -fall)
+RKNPU2: W4 codes: 142 tensors from /home/pi/omni-tests/w4-gptq-q4 (lowest weight correlation 0.971)
+RKNPU2: W4 codes: 142 tensors from /home/pi/omni-tests/w4-gptq-mix (lowest weight correlation 0.967)
+failing reply, omni-npu-gq4: txtlog pos 263 slots 4 sampled 124900 p_sampled 1.446e-04 p_text_end 9.885e-01 p_im_end 1.446e-04 top 125014 IM_END
+failing reply, omni-npu-gmix: txtlog pos 263 slots 4 sampled 124900 p_sampled 3.565e-02 p_text_end 7.985e-01 p_im_end 3.565e-02 top 125014 IM_END
+calibration: 64 chunks x 512 tokens, 96 inputs, 3.17 GB of Hessians
+142 files written to /home/pi/omni-tests/w4-gptq-q4 in 1783 s
+q8cpu (teacher)          replies  24 text slots   998 | first choice differs    0 (0.00%) | -log p 0.1887 | <|im_end|> at the end of text: mean 0.0028 max 0.041, above <|text_end|> in 0
+cpu                      replies  24 text slots   998 | first choice differs   78 (7.82%) | -log p 0.2897 | <|im_end|> at the end of text: mean 0.0002 max 0.002, above <|text_end|> in 0
+w4a8                     replies  24 text slots   998 | first choice differs  192 (19.24%) | -log p 0.5652 | <|im_end|> at the end of text: mean 0.0001 max 0.000, above <|text_end|> in 0
+w8a8                     replies  24 text slots   998 | first choice differs   93 (9.32%) | -log p 0.3055 | <|im_end|> at the end of text: mean 0.0001 max 0.001, above <|text_end|> in 0
+omni-npu                 replies  24 text slots   998 | first choice differs  153 (15.33%) | -log p 0.4421 | <|im_end|> at the end of text: mean 0.0066 max 0.102, above <|text_end|> in 1
+omni-npu-gq4             replies  24 text slots   998 | first choice differs  177 (17.74%) | -log p 0.5723 | <|im_end|> at the end of text: mean 0.0000 max 0.000, above <|text_end|> in 0
+omni-npu-gmix            replies  24 text slots   998 | first choice differs  144 (14.43%) | -log p 0.4635 | <|im_end|> at the end of text: mean 0.0004 max 0.007, above <|text_end|> in 0
+omni-npu-f611            replies  24 text slots   998 | first choice differs  134 (13.43%) | -log p 0.4137 | <|im_end|> at the end of text: mean 0.0004 max 0.006, above <|text_end|> in 0
+omni-npu-fall            replies  24 text slots   998 | first choice differs  117 (11.72%) | -log p 0.3668 | <|im_end|> at the end of text: mean 0.0001 max 0.001, above <|text_end|> in 0
+w8a8-q8                  replies  24 text slots   998 | first choice differs   33 (3.31%) | -log p 0.2167 | <|im_end|> at the end of text: mean 0.0085 max 0.140, above <|text_end|> in 0
+w4a8-q8                  replies  24 text slots   998 | first choice differs  168 (16.83%) | -log p 0.4683 | <|im_end|> at the end of text: mean 0.0132 max 0.172, above <|text_end|> in 0
+reply         q8cpu          cpu         w4a8         w8a8     omni-npu omni-npu-gq4 mni-npu-gmix mni-npu-f611 mni-npu-fall      w8a8-q8      w4a8-q8
+s1 q1        0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000
+s2 q1        0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000
+s3 q1        0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000
+s4 q1        0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000
+s1 q2        0.0000       0.0001       0.0001       0.0002       0.0001       0.0000       0.0000       0.0000       0.0000       0.0000       0.0073
+s2 q2        0.0106       0.0021       0.0003       0.0008       0.0170       0.0000       0.0000       0.0007       0.0001       0.0492       0.0060
+s3 q2        0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0006
+s4 q2        0.0406       0.0022       0.0004       0.0009       0.0276       0.0000       0.0006       0.0009       0.0003       0.1402       0.0137
+s1 q3        0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000
+s2 q3        0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000
+s3 q3        0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000
+s4 q3        0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000
+s1 q4        0.0000       0.0000       0.0000       0.0000       0.0001       0.0000       0.0000       0.0000       0.0000       0.0000       0.0001
+s2 q4        0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000
+s3 q4        0.0000       0.0000       0.0000       0.0000       0.0002       0.0000       0.0000       0.0000       0.0000       0.0000       0.0001
+s4 q4        0.0003       0.0001       0.0000       0.0000       0.0002       0.0000       0.0000       0.0000       0.0000       0.0001       0.0005
+s1 q5        0.0010       0.0001       0.0000       0.0000       0.0005       0.0000       0.0001       0.0010       0.0000       0.0002       0.0000
+s2 q5        0.0001       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0002       0.0000       0.0001       0.0001
+s3 q5        0.0001       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0001       0.0000       0.0000       0.0000
+s4 q5        0.0001       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0000       0.0004       0.0000
+s1 q6        0.0118       0.0001       0.0005       0.0001       0.0107       0.0001       0.0070       0.0058       0.0011       0.0126       0.1717
+s2 q6        0.0010       0.0000       0.0002       0.0000       0.1024       0.0000       0.0020       0.0009       0.0005       0.0006       0.0238
+s3 q6        0.0009       0.0000       0.0001       0.0000       0.0001       0.0000       0.0004       0.0002       0.0004       0.0001       0.0875
+s4 q6        0.0001       0.0000       0.0004       0.0000       0.0002       0.0000       0.0000       0.0000       0.0004       0.0001       0.0055
+
+== text KLD (kld.sh)
+omni-npu: Mean    KLD:   0.212384 ±   0.006580 | Same top p: 77.647 ± 0.923 %
+omni-npu-gq4: Mean    KLD:   0.345447 ±   0.009503 | Same top p: 73.529 ± 0.977 %
+omni-npu-gmix: Mean    KLD:   0.228769 ±   0.007255 | Same top p: 76.765 ± 0.935 %
+omni-npu-f611: Mean    KLD:   0.212913 ±   0.006765 | Same top p: 77.745 ± 0.921 %
+w4a8: Mean    KLD:   0.607326 ±   0.016144 | Same top p: 64.755 ± 1.058 %
+
+== free run, mixed codes, guard off, --seed 3, questions 1-6 (one.sh)
+[turn 1] heard 4.16s | first text 0.37s, first audio 0.77s, done 6.19s | audio 7.12s, 1.31x real time, worst lag +0 ms, late chunks 0 | calls=[] text=
+[turn 1] heard 4.32s | first text 0.32s, first audio 0.63s, done 9.85s | audio 12.00s, 1.30x real time, worst lag +0 ms, late chunks 0 | calls=[] text
+[turn 1] heard 4.48s | first text 0.20s, first audio 0.51s, done 26.64s | audio 32.00s, 1.22x real time, worst lag +0 ms, late chunks 0 | calls=[] tex
+[turn 1] heard 3.84s | first text 0.19s, first audio 0.51s, done 14.47s | audio 17.84s, 1.28x real time, worst lag +0 ms, late chunks 0 | calls=[] tex
+[turn 1] heard 4.48s | first text 0.28s, first audio 0.59s, done 14.74s | audio 17.84s, 1.26x real time, worst lag +0 ms, late chunks 0 | calls=[] tex
+[turn 1] heard 3.20s | first text 0.20s, first audio 0.52s, done 5.72s | audio 6.96s, 1.34x real time, worst lag +0 ms, late chunks 0 | calls=[] text=
+txtlog pos 141 slots 4 sampled 125014 p_sampled 9.952e-01 p_text_end 9.952e-01 p_im_end 2.087e-09 top 125014 TEXT_END
+txtlog pos 196 slots 5 sampled 125014 p_sampled 9.999e-01 p_text_end 9.999e-01 p_im_end 2.736e-09 top 125014 TEXT_END
+txtlog pos 414 slots 5 sampled 125014 p_sampled 9.994e-01 p_text_end 9.994e-01 p_im_end 2.742e-04 top 125014 TEXT_END
+txtlog pos 230 slots 1 sampled 125014 p_sampled 9.816e-01 p_text_end 9.816e-01 p_im_end 7.560e-05 top 125014 TEXT_END
+txtlog pos 253 slots 4 sampled 125014 p_sampled 9.418e-01 p_text_end 9.418e-01 p_im_end 2.193e-05 top 125014 TEXT_END
+txtlog pos 128 slots 5 sampled 125014 p_sampled 9.998e-01 p_text_end 9.998e-01 p_im_end 2.700e-05 top 125014 TEXT_END
+
+== rteval.sh omni-npu-gmix (guard on)
+audio 7.20s, 1.38x real time, worst lag +0 ms, late chunks 0
+audio 12.80s, 1.31x real time, worst lag +0 ms, late chunks 0
+audio 22.00s, 1.25x real time, worst lag +7 ms, late chunks 1
+audio 16.96s, 1.30x real time, worst lag +0 ms, late chunks 0
+audio 17.04s, 1.28x real time, worst lag +0 ms, late chunks 0
+audio 10.24s, 1.34x real time, worst lag +0 ms, late chunks 0
+audio 6.08s, 1.33x real time, worst lag +0 ms, late chunks 0
+audio 16.00s, 1.28x real time, worst lag +0 ms, late chunks 0
+audio 22.72s, 1.27x real time, worst lag +19 ms, late chunks 1
+audio 20.48s, 1.22x real time, worst lag +0 ms, late chunks 0
+audio 19.92s, 1.20x real time, worst lag +1 ms, late chunks 1
+audio 15.60s, 1.22x real time, worst lag +14 ms, late chunks 2
+rteval-gmix.log: replies 12 (transcripts 12), with differences 1, words 1/482
+
+== rteval.sh omni-npu-f611 (guard on)
+audio 7.68s, 1.24x real time, worst lag +0 ms, late chunks 0
+audio 20.08s, 1.19x real time, worst lag +0 ms, late chunks 0
+audio 26.00s, 1.19x real time, worst lag +27 ms, late chunks 3
+audio 8.72s, 1.23x real time, worst lag +7 ms, late chunks 1
+audio 16.64s, 1.20x real time, worst lag +26 ms, late chunks 3
+audio 10.56s, 1.24x real time, worst lag +6 ms, late chunks 1
+audio 7.68s, 1.21x real time, worst lag +3 ms, late chunks 1
+audio 10.56s, 1.18x real time, worst lag +132 ms, late chunks 14
+audio 20.16s, 1.15x real time, worst lag +140 ms, late chunks 23
+audio 15.28s, 1.14x real time, worst lag +253 ms, late chunks 32
+audio 15.28s, 1.12x real time, worst lag +390 ms, late chunks 43
+audio 13.20s, 1.17x real time, worst lag +267 ms, late chunks 26

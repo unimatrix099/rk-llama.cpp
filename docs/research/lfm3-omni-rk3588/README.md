@@ -347,8 +347,65 @@ the CPU rows do not. The same 24 replies and the failing reply with the two side
 | NPU, 4-bit GPTQ | NPU | 0.007 / 0.10 | 0.56 |
 | NPU, 4-bit GPTQ | CPU | 0.006 / 0.10 | 0.68 |
 
-The lean toward `<|im_end|>` follows the backbone on the NPU, not the audio side. What the NPU backbones (4-bit
-and 8-bit weights, 8-bit and 12-bit activations) share and the CPU ones do not is still not identified.
+The lean toward `<|im_end|>` follows the backbone, not the audio side. The next section finds what the leaning
+backbones share.
+
+### The lean comes with the weights of the Q8_0 file, mostly through the feed-forward weights of layers 6–11
+
+The failing reply was replayed with parts of the backbone taken off the 4-bit GPTQ codes (`locate.sh`, 22 s per
+replay; all lines in `results/early-end-layers.txt`). The number is the chance of `<|im_end|>` at the
+end-of-text slot, 0.56 with nothing changed.
+
+| What was changed | `<\|im_end\|>` |
+|---|---|
+| Nothing | 0.56 |
+| The whole backbone on the CPU (Q4_0 file) | 0.016 |
+| Feed-forward weights of all layers on the CPU | 0.036 |
+| Attention weights of all layers on the CPU | 0.45 |
+| Convolution weights of all layers on the CPU | 0.42 |
+| Layers 0–5 / 6–11 / 12–17 / 18–23 on the CPU | 0.72 / 0.030 / 0.88 / 0.042 |
+| Only layers 0–5 / 6–11 / 12–17 / 18–23 left on the NPU | 0.022 / 0.56 / 0.003 / 0.081 |
+| Feed-forward weights of layers 6–11 on the CPU | 0.061 |
+| The same weights on the NPU with 8-bit weights from the Q4_0 file | 0.058 |
+| The same weights on the NPU with 4-bit weights rounded from the Q4_0 file, no GPTQ codes | 0.073 |
+| All weights on the NPU, 4-bit, rounded from the Q4_0 file, no GPTQ codes | 0.005 |
+
+- The feed-forward weights carry it, and layers 6–11 alone are enough to produce the full effect. No single
+  layer does: one layer at a time on the CPU gives 0.16 to 0.80, with layers 7, 8 and 22 the lowest.
+- It is not one clean defect. Layers 0–5 and 12–17 push the other way: taking them off the codes makes it worse.
+- It is not the NPU's arithmetic, not the 8-bit activations and not the 4 bits: the same weights on the NPU at
+  4 bits are clean when their values come from the Q4_0 file.
+
+The GPTQ codes were made from the Q8_0 file's weights. Every configuration whose weights come from the Q8_0 file
+leans toward `<|im_end|>` on some of the 24 teacher replies, the Q8_0 teacher on the CPU included, and every
+configuration whose weights come from the Q4_0 file does not, on the CPU or the NPU, at 4 or 8 bits:
+
+| Configuration | Weights from | `<\|im_end\|>` at the end of the text, mean / highest | First choice differs | Text KLD |
+|---|---|---|---|---|
+| Q8_0 on the CPU (the teacher) | Q8_0 | 0.0028 / 0.041 | 0% | 0 |
+| NPU, 8-bit weights | Q8_0 | 0.0085 / 0.140 | 3.3% | – |
+| NPU, 4-bit, rounded | Q8_0 | 0.0132 / 0.172 | 16.8% | – |
+| NPU, 4-bit GPTQ codes (`omni-npu`) | Q8_0 | 0.0066 / 0.102 | 15.3% | 0.212 |
+| Q4_0 on the CPU | Q4_0 | 0.0002 / 0.002 | 7.8% | – |
+| NPU, 8-bit weights | Q4_0 | 0.0001 / 0.001 | 9.3% | – |
+| NPU, 4-bit, rounded | Q4_0 | 0.0001 / 0.000 | 19.2% | 0.607 |
+| NPU, 4-bit GPTQ codes made from the Q4_0 file | Q4_0 | 0.0000 / 0.000 | 17.7% | 0.345 |
+| NPU, mixed codes: Q4_0 file for the feed-forward weights of layers 6–11, Q8_0 file for the rest (`omni-npu-gmix`) | both | 0.0004 / 0.007 | 14.4% | 0.229 |
+| NPU, `omni-npu` with 8-bit feed-forward weights from the Q4_0 file in layers 6–11 | both | 0.0004 / 0.006 | 13.4% | 0.213 |
+
+So the soft decision is in the model as the Q8_0 file holds it, the 4-bit codes that approximate those weights
+keep it and sometimes enlarge it, and the rounding that made the Q4_0 file happens to remove it. Why the Q4_0
+rounding removes it is not known; the original weights were not checked.
+
+**Options.** GPTQ codes made from the Q4_0 file remove the lean (failing reply 0.0001) but follow the teacher less
+well (text KLD 0.345 against 0.212). 8-bit feed-forward weights in layers 6–11 keep the fidelity but cost speed:
+1.12–1.21× real time in the conversation with a lag of up to 390 ms, against 1.21–1.29× and 3 ms. The mixed codes
+cost no speed and no memory: failing reply 0.036, highest of the 24 replies 0.007 against 0.102, text KLD 0.229
+against 0.212. With the mixed codes and the guard off, the six questions at `--seed 3` (the seed of the failing
+reply) all end with `<|text_end|>` and an end-of-audio frame; `rteval.sh omni-npu-gmix`: 12 replies, none cut off,
+1 of 482 words differ, 1.25–1.38× single, 1.20–1.33× in the conversation. `omni-npu` still uses the codes from the
+Q8_0 file with the guard; the mixed codes are a configuration next to it (`omni-npu-gmix.env`), checked on these
+24 + 12 + 6 replies only, not with the agent test.
 
 ## Limits and what is not done
 
@@ -356,8 +413,9 @@ and 8-bit weights, 8-bit and 12-bit activations) share and the CPU ones do not i
   `omni-audio/` on the workstation for listening (not in the repository).
 - **Replies that stopped speaking early: cause found, worked around, not cured.** See
   [Replies that stopped speaking early](#replies-that-stopped-speaking-early). The guard
-  (`LFM3A_FINISH_SPEECH=1`, set in the NPU configurations) finishes the speech. GPTQ codes calibrated on spoken
-  conversations did not make the wrong token less likely, and neither did 12-bit activations.
+  (`LFM3A_FINISH_SPEECH=1`, set in the NPU configurations) finishes the speech. The lean comes with the
+  Q8_0 file's weights; mixed GPTQ codes (`omni-npu-gmix`) make the wrong token 15 times less likely on the test
+  replies at a text KLD of 0.229 instead of 0.212, and are not the default.
 - **The two-pass option is not validated by ear.** It gives 1.26–1.49× and the same word errors, but the model
   was trained with three passes.
 - **The interleaved phase** (six text slots of 40 ms between every twelve audio frames) is still the slowest part:
@@ -387,6 +445,9 @@ All scripts are in `scripts/`; copy them to `~/omni-tests` on the board. Results
 | A reply recorded and replayed on other backbones | `replay.sh <tag> "<seeds>" "<questions>" omni-npu q8cpu w4a8-q8`, then `endstat.py <tag> omni-npu q8cpu w4a8-q8` |
 | Decoder inputs of spoken conversations for calibration (30 min) | `calib-record.sh` → `~/omni-tests/calib-inputs.bin`; add `--calib-inputs ~/omni-tests/calib-inputs.bin` to the GPTQ command below |
 | Teacher replies replayed on configurations | `replay.sh tq "1 2 3 4" "1 2 3 4 5 6" q8cpu omni-npu …`, then `evalstat.py tq q8cpu omni-npu …` |
+| Teacher replies replayed on more configurations (uses the recorded replies) | `replay-teacher.sh <cfg…>`; per reply: `perreply.py tq q8cpu <cfg…>` |
+| The failing reply with a part of the backbone on the CPU or another pipeline | `locate.sh <label> CPU 6-11 ffn_`, `locate.sh <label> W8A8_STANDARD all ffn_`; results in `~/omni-tests/loc-results.txt` |
+| GPTQ codes from the Q4_0 file (30 min), mixed codes | the GPTQ command below with `$M/LFM3-Omni-2B-Q4_0.gguf ~/omni-tests/w4-gptq-q4` and without `--target`; then `codes-mix.sh`, configuration `omni-npu-gmix` |
 | GPTQ codes (30 min) | `taskset -c 4-7 env OMP_NUM_THREADS=4 ~/w4sim/gptq-w4 $M/LFM3-Omni-2B-Q8_0.gguf ~/omni-tests/w4-gptq --gptq --target $M/LFM3-Omni-2B-Q4_0.gguf --calib-model $M/LFM3-Omni-2B-Q8_0.gguf --calib-text ~/wikitext-2-raw/wiki.train.raw --chunks 64` |
 | Speech check | `CFGS="cpu omni-npu" SEEDS="1 2" ./ttseval.sh` |
 | Stage times of one sentence | `./bench.sh <tag> 3`, with any switch in front, e.g. `LFM3A_CODEC_FRAMES=1 ./bench.sh c1 3`; `python3 wavdiff.py a.wav b.wav` compares two results |
